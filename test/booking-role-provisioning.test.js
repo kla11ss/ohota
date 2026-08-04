@@ -14,6 +14,10 @@ const TRIP_ROUTING_MIGRATION_SQL = readFileSync(
   new URL("../supabase/migrations/202607220001_trip_review_routing.sql", import.meta.url),
   "utf8",
 );
+const TYPED_ROOM_MIGRATION_SQL = readFileSync(
+  new URL("../supabase/migrations/202608040001_typed_room_inventory.sql", import.meta.url),
+  "utf8",
+);
 const REPOSITORY_SOURCE = readFileSync(
   new URL("../server/booking-database.js", import.meta.url),
   "utf8",
@@ -53,6 +57,8 @@ test("direct request access is column-scoped and protected by RLS", () => {
   assert.match(ROLE_SQL, /grant select\s*\([\s\S]+\) on public\.booking_requests to booking_app/i);
   assert.match(ROLE_SQL, /grant insert\s*\([\s\S]+\) on public\.booking_requests to booking_app/i);
   assert.match(ROLE_SQL, /grant update\s*\([\s\S]+\) on public\.booking_requests to booking_app/i);
+  assert.match(ROLE_SQL, /grant select\s*\([\s\S]+room_quantities[\s\S]+\) on public\.booking_requests to booking_app/i);
+  assert.match(ROLE_SQL, /grant insert\s*\([\s\S]+room_quantities[\s\S]+\) on public\.booking_requests to booking_app/i);
   assert.match(ROLE_SQL, /create policy booking_app_requests_insert[\s\S]+with check/i);
   assert.match(ROLE_SQL, /create policy booking_app_requests_update[\s\S]+using \(true\)[\s\S]+with check/i);
   assert.match(ROLE_SQL, /create policy booking_app_allocations_select[\s\S]+for select/i);
@@ -116,6 +122,22 @@ test("the inventory migration keeps half-open stays and database overlap protect
   );
   assert.match(MIGRATION_SQL, /confirmed_booking_allocation_count_mismatch/i);
   assert.match(MIGRATION_SQL, /unconfirmed_booking_has_allocations/i);
+});
+
+test("typed-room migration maps 1/2/2 inventory and keeps legacy rows nullable", () => {
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /when 'hotel-room-1' then 'double'/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /when 'hotel-room-2' then 'twin'/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /when 'hotel-room-3' then 'twin'/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /when 'hotel-room-4' then 'triple'/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /when 'hotel-room-5' then 'triple'/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /id = 'hotel-room-6' then false/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /add column if not exists room_quantities jsonb/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /room_quantities is null\s+or/i);
+  assert.match(TYPED_ROOM_MIGRATION_SQL, /p_room_quantities jsonb/i);
+  assert.doesNotMatch(
+    TYPED_ROOM_MIGRATION_SQL,
+    /add column if not exists (?:phone|guest_name|guest_comment)\b/i,
+  );
 });
 
 test("trip routing migration stores only technical ids behind an expiring lease", () => {

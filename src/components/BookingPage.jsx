@@ -12,12 +12,19 @@ import {
 } from "@phosphor-icons/react";
 import {
   calculateBookingTotal,
+  createRoomQuantities,
   formatNightlyRate,
   formatRubles,
+  getRoomQuantityTotal,
   getSelectionCapacity,
   getStayById,
+  roomTypes,
   stayCatalog,
 } from "../booking/catalog.js";
+import {
+  cottagePresentation,
+  roomPresentations,
+} from "../accommodation.js";
 import {
   BookingCalendar,
   getBookingDayAvailability,
@@ -32,6 +39,7 @@ import {
   todayKey,
 } from "../booking/date-utils.js";
 import { resolveBookingRequestKey } from "../booking/request-idempotency.js";
+import { PhotoCarousel } from "./PhotoCarousel.jsx";
 
 const PHONE_MIN_DIGITS = 10;
 const PHONE_MAX_DIGITS = 15;
@@ -67,24 +75,18 @@ function pluralize(value, forms) {
 
 function getStayIcon(stayId) {
   if (stayId === "hotel-room") return Bed;
-  if (stayId === "cottage") return Buildings;
-  return HouseLine;
+  return Buildings;
 }
 
 function getStayMeta(stay) {
   if (stay.id === "hotel-room") {
-    return `До ${stay.maxUnits} ${pluralize(stay.maxUnits, ["номера", "номеров", "номеров"])} по ${stay.capacityPerUnit} гостя`;
-  }
-
-  if (stay.id === "hunter-house") {
-    const houseCount = stay.unitOptions?.length ?? stay.maxUnits;
-    return `${houseCount} ${pluralize(houseCount, ["дом", "дома", "домов"])} · до ${stay.capacityPerUnit} гостей каждый`;
+    return "5 номеров · 3 типа · до 12 гостей";
   }
 
   return `До ${stay.capacityPerUnit} гостей`;
 }
 
-function Stepper({ id, label, hint, value, min, max, onChange }) {
+function Stepper({ id, label, ariaLabel = label, hint, value, min, max, onChange }) {
   const decrease = () => onChange(Math.max(min, value - 1));
   const increase = () => onChange(Math.min(max, value + 1));
 
@@ -99,7 +101,7 @@ function Stepper({ id, label, hint, value, min, max, onChange }) {
           type="button"
           onClick={decrease}
           disabled={value <= min}
-          aria-label={`Уменьшить: ${label.toLocaleLowerCase("ru-RU")}`}
+          aria-label={`Уменьшить: ${ariaLabel.toLocaleLowerCase("ru-RU")}`}
         >
           <Minus size={16} weight="regular" aria-hidden="true" />
         </button>
@@ -108,7 +110,7 @@ function Stepper({ id, label, hint, value, min, max, onChange }) {
           type="button"
           onClick={increase}
           disabled={value >= max}
-          aria-label={`Увеличить: ${label.toLocaleLowerCase("ru-RU")}`}
+          aria-label={`Увеличить: ${ariaLabel.toLocaleLowerCase("ru-RU")}`}
         >
           <Plus size={16} weight="regular" aria-hidden="true" />
         </button>
@@ -118,7 +120,9 @@ function Stepper({ id, label, hint, value, min, max, onChange }) {
 }
 
 export function BookingPage({
+  initialRoomType = "double",
   initialStayId,
+  onOpenPhotos,
   onSubmit,
   isSubmitting = false,
   submitError = "",
@@ -129,8 +133,7 @@ export function BookingPage({
   const [checkOut, setCheckOut] = useState("");
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
-  const [roomQuantity, setRoomQuantity] = useState(1);
-  const [selectedUnitIds, setSelectedUnitIds] = useState(["hunter-house-1"]);
+  const [roomQuantities, setRoomQuantities] = useState(() => createRoomQuantities(initialRoomType));
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
@@ -152,10 +155,8 @@ export function BookingPage({
 
   const selectedStay = getStayById(stayId) ?? stayCatalog[0];
   const staySelection = useMemo(
-    () => selectedStay.id === "hunter-house"
-      ? { unitIds: selectedUnitIds }
-      : { quantity: selectedStay.id === "cottage" ? 1 : roomQuantity },
-    [roomQuantity, selectedStay, selectedUnitIds],
+    () => selectedStay.id === "hotel-room" ? { roomQuantities } : { quantity: 1 },
+    [roomQuantities, selectedStay.id],
   );
   const capacity = getSelectionCapacity(selectedStay, staySelection);
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0;
@@ -166,9 +167,8 @@ export function BookingPage({
 
   const availabilitySelection = useMemo(() => ({
     stayId: selectedStay.id,
-    quantity: selectedStay.id === "cottage" ? 1 : roomQuantity,
-    unitIds: selectedStay.id === "hunter-house" ? selectedUnitIds : [],
-  }), [roomQuantity, selectedStay.id, selectedUnitIds]);
+    ...(selectedStay.id === "hotel-room" ? { roomQuantities } : { quantity: 1 }),
+  }), [roomQuantities, selectedStay.id]);
   const isNightAvailableForSelection = useCallback((dateKey) => (
     getBookingDayAvailability(availabilityDays[dateKey], availabilitySelection).available
   ), [availabilityDays, availabilitySelection]);
@@ -180,8 +180,10 @@ export function BookingPage({
 
   useEffect(() => {
     const nextStay = getStayById(initialStayId);
-    if (nextStay) setStayId(nextStay.id);
-  }, [initialStayId]);
+    if (!nextStay) return;
+    setStayId(nextStay.id);
+    if (nextStay.id === "hotel-room") setRoomQuantities(createRoomQuantities(initialRoomType));
+  }, [initialRoomType, initialStayId]);
 
   useEffect(() => {
     const root = pageRef.current;
@@ -301,6 +303,20 @@ export function BookingPage({
 
   const selectStay = (nextStayId) => {
     setStayId(nextStayId);
+    if (nextStayId === "hotel-room" && getRoomQuantityTotal(roomQuantities) === 0) {
+      setRoomQuantities(createRoomQuantities(initialRoomType));
+    }
+    clearValidationError();
+  };
+
+  const updateRoomQuantity = (roomTypeId, quantity) => {
+    const roomType = roomTypes.find((item) => item.id === roomTypeId);
+    if (!roomType) return;
+    setStayId("hotel-room");
+    setRoomQuantities((current) => ({
+      ...current,
+      [roomTypeId]: Math.max(0, Math.min(roomType.maxUnits, quantity)),
+    }));
     clearValidationError();
   };
 
@@ -310,36 +326,34 @@ export function BookingPage({
     clearValidationError();
   };
 
-  const toggleHunterUnit = (unitId) => {
-    setSelectedUnitIds((currentIds) => {
-      if (currentIds.includes(unitId)) {
-        return currentIds.length === 1 ? currentIds : currentIds.filter((id) => id !== unitId);
-      }
-
-      const validIds = new Set(selectedStay.unitOptions?.map((option) => option.id) ?? []);
-      return validIds.has(unitId) ? [...currentIds, unitId] : currentIds;
-    });
-    clearValidationError();
-  };
-
   const selectionLabel = useMemo(() => {
     if (selectedStay.id === "hotel-room") {
-      return `${roomQuantity} ${pluralize(roomQuantity, ["номер", "номера", "номеров"])}`;
-    }
-
-    if (selectedStay.id === "hunter-house") {
-      return (selectedStay.unitOptions ?? [])
-        .filter((option) => selectedUnitIds.includes(option.id))
-        .map((option) => option.label)
-        .join(", ");
+      return roomTypes
+        .filter((roomType) => roomQuantities[roomType.id] > 0)
+        .map((roomType) => `${roomQuantities[roomType.id]} × ${roomType.shortLabel.toLocaleLowerCase("ru-RU")}`)
+        .join(", ") || "Выберите хотя бы один номер";
     }
 
     return "Коттедж целиком";
-  }, [roomQuantity, selectedStay, selectedUnitIds]);
+  }, [roomQuantities, selectedStay.id]);
 
   const validate = () => {
     const minimumDate = todayKey();
     const maximumDate = addMonths(minimumDate, 12);
+
+    if (selectedStay.id === "hotel-room") {
+      const invalidRoomType = roomTypes.find((roomType) => (
+        !Number.isInteger(roomQuantities[roomType.id])
+        || roomQuantities[roomType.id] < 0
+        || roomQuantities[roomType.id] > roomType.maxUnits
+      ));
+      if (invalidRoomType || getRoomQuantityTotal(roomQuantities) < 1) {
+        return {
+          fieldId: `booking-room-${invalidRoomType?.id ?? "double"}-quantity`,
+          message: "Выберите хотя бы один номер и не превышайте доступное количество каждого типа.",
+        };
+      }
+    }
 
     if (!checkIn || !checkOut) {
       return { fieldId: "booking-calendar-heading", message: "Выберите даты заезда и выезда." };
@@ -354,27 +368,6 @@ export function BookingPage({
         fieldId: "booking-calendar-heading",
         message: "Выберите период минимум на одну ночь в пределах ближайших 12 месяцев.",
       };
-    }
-
-    if (
-      selectedStay.id === "hotel-room"
-      && (!Number.isInteger(roomQuantity)
-        || roomQuantity < selectedStay.minUnits
-        || roomQuantity > selectedStay.maxUnits)
-    ) {
-      return { fieldId: "booking-rooms", message: "Выберите от одного до шести номеров." };
-    }
-
-    if (selectedStay.id === "hunter-house") {
-      const allowedUnitIds = new Set(selectedStay.unitOptions?.map((option) => option.id) ?? []);
-      const uniqueUnitIds = new Set(selectedUnitIds);
-      if (
-        uniqueUnitIds.size < selectedStay.minUnits
-        || uniqueUnitIds.size > selectedStay.maxUnits
-        || [...uniqueUnitIds].some((id) => !allowedUnitIds.has(id))
-      ) {
-        return { fieldId: "booking-unit-hunter-house-1", message: "Выберите один или оба дома охотника." };
-      }
     }
 
     if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0) {
@@ -411,13 +404,9 @@ export function BookingPage({
       return;
     }
 
-    const selectionPayload = selectedStay.id === "hunter-house"
-      ? {
-          unitIds: (selectedStay.unitOptions ?? [])
-            .filter((option) => selectedUnitIds.includes(option.id))
-            .map((option) => option.id),
-        }
-      : { quantity: selectedStay.id === "cottage" ? 1 : roomQuantity };
+    const selectionPayload = selectedStay.id === "hotel-room"
+      ? { roomQuantities: { ...roomQuantities } }
+      : { quantity: 1 };
     const payloadWithoutRequestKey = {
       stayId: selectedStay.id,
       ...selectionPayload,
@@ -475,7 +464,11 @@ export function BookingPage({
         throw new Error("Не удалось подтвердить доступность выбранных дат. Попробуйте ещё раз.");
       }
 
-      await onSubmit?.(payload);
+      await onSubmit?.(payload, {
+        title: selectedStay.label,
+        selection: selectionLabel,
+        dates: `${formatDateRu(checkIn)} — ${formatDateRu(checkOut)}`,
+      });
       failedPayloadFingerprintRef.current = "";
       setRequestKey(createRequestKey());
     } catch (error) {
@@ -503,43 +496,97 @@ export function BookingPage({
             <HouseLine size={22} weight="light" aria-hidden="true" />
             <div>
               <h3 id="booking-stay-heading">Вариант размещения</h3>
-              <p className="booking-section__hint">Выберите номер, коттедж или один из домов охотника.</p>
+              <p className="booking-section__hint">Выберите один или несколько типов номеров либо коттедж целиком.</p>
             </div>
           </div>
 
-          <div className="booking-stay-grid" role="radiogroup" aria-labelledby="booking-stay-heading">
+          <div className="booking-mode-switch" role="radiogroup" aria-labelledby="booking-stay-heading">
             {stayCatalog.map((stay) => {
               const StayIcon = getStayIcon(stay.id);
               const isSelected = stay.id === selectedStay.id;
 
               return (
-                <label className={`booking-stay-card${isSelected ? " is-selected" : ""}`} key={stay.id}>
+                <label className={`booking-mode-option${isSelected ? " is-selected" : ""}`} key={stay.id}>
                   <input
-                    className="booking-stay-card__control"
                     type="radio"
                     name="booking-stay"
                     value={stay.id}
                     checked={isSelected}
                     onChange={() => selectStay(stay.id)}
-                    aria-describedby={`booking-stay-description-${stay.id}`}
                   />
-                  <span className="booking-stay-card__head">
-                    <span className="booking-stay-card__icon" aria-hidden="true">
-                      <StayIcon size={23} weight="light" />
-                    </span>
-                    <span className="booking-stay-card__copy">
-                      <strong className="booking-stay-card__title">{stay.label}</strong>
-                      <span className="booking-stay-card__meta">{getStayMeta(stay)}</span>
-                    </span>
-                  </span>
-                  <span className="booking-stay-card__description" id={`booking-stay-description-${stay.id}`}>
-                    {stay.description}
-                  </span>
-                  <span className="booking-stay-card__price">{formatNightlyRate(stay)}</span>
+                  <StayIcon size={21} weight="light" aria-hidden="true" />
+                  <span><strong>{stay.label}</strong><small>{getStayMeta(stay)}</small></span>
                 </label>
               );
             })}
           </div>
+
+          {selectedStay.id === "hotel-room" ? (
+            <div className="booking-room-grid" aria-label="Типы номеров">
+              {roomPresentations.map((presentation) => {
+                const roomType = roomTypes.find((item) => item.id === presentation.id);
+                const quantity = roomQuantities[presentation.id];
+                return (
+                  <article className={`booking-room-card${quantity > 0 ? " is-selected" : ""}`} key={presentation.id}>
+                    <div className="booking-room-card__head">
+                      <span className="booking-stay-card__icon" aria-hidden="true"><Bed size={22} weight="light" /></span>
+                      <div>
+                        <h4>{presentation.title}</h4>
+                        <span>{presentation.stat}</span>
+                      </div>
+                    </div>
+                    <p>{presentation.description}</p>
+                    <div className="booking-room-card__facts">
+                      <span>{presentation.bedLabel}</span>
+                      <strong>{formatNightlyRate(selectedStay)}</strong>
+                    </div>
+                    <Stepper
+                      id={`booking-room-${presentation.id}-quantity`}
+                      label="Количество"
+                      ariaLabel={presentation.title}
+                      hint={`Доступно: ${roomType.maxUnits}`}
+                      value={quantity}
+                      min={0}
+                      max={roomType.maxUnits}
+                      onChange={(value) => updateRoomQuantity(presentation.id, value)}
+                    />
+                    <PhotoCarousel
+                      compact
+                      photos={presentation.photos}
+                      label={`Фотографии: ${presentation.title}`}
+                      onOpen={(index, trigger) => onOpenPhotos?.(presentation.photos, index, presentation.title, trigger)}
+                    />
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <article className="booking-room-card booking-room-card--cottage is-selected">
+              <div className="booking-room-card__head">
+                <span className="booking-stay-card__icon" aria-hidden="true"><Buildings size={22} weight="light" /></span>
+                <div>
+                  <h4>{cottagePresentation.title}</h4>
+                  <span>{cottagePresentation.stat}</span>
+                </div>
+              </div>
+              <p>{cottagePresentation.description}</p>
+              <div className="booking-room-card__facts">
+                <span>{cottagePresentation.bedLabel}</span>
+                <strong>{formatNightlyRate(selectedStay)}</strong>
+              </div>
+              <PhotoCarousel
+                compact
+                photos={cottagePresentation.photos}
+                label="Фотографии коттеджа"
+                onOpen={(index, trigger) => onOpenPhotos?.(
+                  cottagePresentation.photos,
+                  index,
+                  cottagePresentation.title,
+                  trigger,
+                )}
+              />
+            </article>
+          )}
         </section>
 
         <section className="booking-section" aria-labelledby="booking-calendar-heading">
@@ -559,8 +606,7 @@ export function BookingPage({
               priceLabel={selectedStay.pricePerNight == null ? "X ₽" : formatRubles(selectedStay.pricePerNight)}
               unknownPrice={selectedStay.pricePerNight == null}
               stayId={selectedStay.id}
-              quantity={selectedStay.id === "cottage" ? 1 : roomQuantity}
-              unitIds={selectedStay.id === "hunter-house" ? selectedUnitIds : []}
+              roomQuantities={selectedStay.id === "hotel-room" ? roomQuantities : undefined}
               availabilityDays={availabilityDays}
               availabilityStatus={availabilityStatus}
               availabilityError={availabilityError}
@@ -619,47 +665,13 @@ export function BookingPage({
             </div>
 
             <div className="booking-config__group">
-              {selectedStay.id === "hotel-room" ? (
-                <Stepper
-                  id="booking-rooms"
-                  label="Двухместные номера"
-                  hint={`Доступно до ${selectedStay.maxUnits}`}
-                  value={roomQuantity}
-                  min={selectedStay.minUnits}
-                  max={selectedStay.maxUnits}
-                  onChange={(value) => {
-                    setRoomQuantity(value);
-                    clearValidationError();
-                  }}
-                />
-              ) : null}
-
               {selectedStay.id === "cottage" ? (
                 <p className="booking-section__hint">Коттедж бронируется целиком для группы до {capacity} гостей.</p>
               ) : null}
-
-              {selectedStay.id === "hunter-house" ? (
-                <fieldset className="booking-unit-list">
-                  <legend>Выберите дом</legend>
-                  {(selectedStay.unitOptions ?? []).map((option) => {
-                    const isSelected = selectedUnitIds.includes(option.id);
-                    return (
-                      <label
-                        className={`booking-unit-option${isSelected ? " is-selected" : ""}`}
-                        key={option.id}
-                      >
-                        <input
-                          id={`booking-unit-${option.id}`}
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleHunterUnit(option.id)}
-                          disabled={isSelected && selectedUnitIds.length === 1}
-                        />
-                        <span>{option.label}</span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
+              {selectedStay.id === "hotel-room" ? (
+                <p className="booking-section__hint">
+                  Выбрано {getRoomQuantityTotal(roomQuantities)} {pluralize(getRoomQuantityTotal(roomQuantities), ["номер", "номера", "номеров"])}. Типы можно сочетать.
+                </p>
               ) : null}
             </div>
           </div>

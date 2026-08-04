@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Hero } from "./components/Hero.jsx";
+import { CookieNotice } from "./components/CookieNotice.jsx";
 import { FaqSection } from "./components/FaqSection.jsx";
+import { GalleryLightbox } from "./components/GalleryLightbox.jsx";
+import { GallerySection } from "./components/GallerySection.jsx";
+import { PhotoLightbox } from "./components/PhotoLightbox.jsx";
 import { ReviewsSection } from "./components/ReviewsSection.jsx";
 import { SiteHeader } from "./components/SiteHeader.jsx";
 import { SiteFooter } from "./components/SiteFooter.jsx";
@@ -17,12 +22,18 @@ import {
   TransparencySection,
 } from "./components/Sections.jsx";
 import { TripModal } from "./components/TripModal.jsx";
+import { readCookieConsent, writeCookieConsent } from "./cookies.js";
 
 export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [planView, setPlanView] = useState("trip");
   const [planStayId, setPlanStayId] = useState("hotel-room");
+  const [planRoomType, setPlanRoomType] = useState("double");
+  const [galleryView, setGalleryView] = useState(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [photoViewer, setPhotoViewer] = useState(null);
+  const [cookieConsent, setCookieConsent] = useState(readCookieConsent);
   const [floatingPlanCta, setFloatingPlanCta] = useState(() => (
     typeof window !== "undefined"
     && window.location.hash !== ""
@@ -30,6 +41,9 @@ export function App() {
   ));
   const shellRef = useRef(null);
   const planAnchorRef = useRef(null);
+  const galleryReturnFocusRef = useRef(null);
+  const galleryReturnFocusIdRef = useRef(null);
+  const photoReturnFocusRef = useRef(null);
 
   useLayoutEffect(() => {
     const anchor = planAnchorRef.current;
@@ -99,28 +113,81 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.body.classList.toggle("is-locked", menuOpen || planOpen);
+    document.body.classList.toggle(
+      "is-locked",
+      menuOpen || planOpen || galleryView !== null || photoViewer !== null,
+    );
     return () => document.body.classList.remove("is-locked");
-  }, [menuOpen, planOpen]);
+  }, [galleryView, menuOpen, photoViewer, planOpen]);
 
-  useEffect(() => {
-    shellRef.current?.toggleAttribute("inert", planOpen);
+  useLayoutEffect(() => {
+    shellRef.current?.toggleAttribute("inert", planOpen || galleryView !== null || photoViewer !== null);
     return () => shellRef.current?.removeAttribute("inert");
-  }, [planOpen]);
+  }, [galleryView, photoViewer, planOpen]);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const closePlan = useCallback(() => setPlanOpen(false), []);
+  const closePlan = useCallback(() => {
+    setPhotoViewer(null);
+    setPlanOpen(false);
+  }, []);
+  const closeGallery = useCallback(() => {
+    const returnFocusId = galleryReturnFocusIdRef.current;
+    flushSync(() => {
+      setGalleryView(null);
+    });
+    document.getElementById(returnFocusId)?.focus({ preventScroll: true });
+    galleryReturnFocusRef.current = null;
+    galleryReturnFocusIdRef.current = null;
+  }, []);
   const toggleMenu = useCallback(() => setMenuOpen((value) => !value), []);
   const openPlan = useCallback(() => {
     setMenuOpen(false);
+    galleryReturnFocusRef.current = null;
+    galleryReturnFocusIdRef.current = null;
+    setGalleryView(null);
+    setPhotoViewer(null);
     setPlanView("trip");
     setPlanOpen(true);
   }, []);
-  const openStayPlan = useCallback((stayId = "hotel-room") => {
+  const openStayPlan = useCallback((stayId = "hotel-room", roomType = "double") => {
     setMenuOpen(false);
+    galleryReturnFocusRef.current = null;
+    galleryReturnFocusIdRef.current = null;
+    setGalleryView(null);
+    setPhotoViewer(null);
     setPlanStayId(stayId);
+    setPlanRoomType(roomType ?? "double");
     setPlanView("stay");
     setPlanOpen(true);
+  }, []);
+  const openPhotoViewer = useCallback((photos, index, title, trigger = document.activeElement) => {
+    photoReturnFocusRef.current = trigger;
+    setPhotoViewer({ photos, index, title });
+  }, []);
+  const closePhotoViewer = useCallback(() => {
+    const returnTarget = photoReturnFocusRef.current;
+    flushSync(() => setPhotoViewer(null));
+    returnTarget?.focus?.({ preventScroll: true });
+    photoReturnFocusRef.current = null;
+  }, []);
+  const openGallery = useCallback((index = 0, trigger = document.activeElement) => {
+    galleryReturnFocusRef.current = trigger;
+    galleryReturnFocusIdRef.current = trigger?.id || null;
+    setMenuOpen(false);
+    setPlanOpen(false);
+    setGalleryIndex(index);
+    setGalleryView("photo");
+  }, []);
+  const openGalleryGrid = useCallback((trigger = document.activeElement) => {
+    galleryReturnFocusRef.current = trigger;
+    galleryReturnFocusIdRef.current = trigger?.id || null;
+    setMenuOpen(false);
+    setPlanOpen(false);
+    setGalleryView("grid");
+  }, []);
+  const updateCookieConsent = useCallback((value) => {
+    writeCookieConsent(value);
+    setCookieConsent(value);
   }, []);
 
   return (
@@ -143,23 +210,57 @@ export function App() {
           <IntroSection />
           <DirectionsSection />
           <TerritorySection />
-          <HuntingSection />
+          <HuntingSection onPlan={openPlan} />
           <JourneySection onPlan={openPlan} />
           <NatureSection />
-          <StaySection onBook={openStayPlan} />
+          <StaySection onBook={openStayPlan} onOpenPhotos={openPhotoViewer} />
+          <GallerySection onOpen={openGallery} onOpenAll={openGalleryGrid} />
           <ReviewsSection />
           <HistorySection />
           <TransparencySection />
-          <FaqSection />
-          <ContactSection onPlan={openPlan} />
+          <ContactSection
+            onPlan={openPlan}
+            externalContentAllowed={cookieConsent === "all"}
+            onAllowExternalContent={() => updateCookieConsent("all")}
+          />
         </main>
-        <SiteFooter />
+        <SiteFooter>
+          <FaqSection />
+        </SiteFooter>
       </div>
+      <CookieNotice consent={cookieConsent} onConsentChange={updateCookieConsent} />
       <TripModal
         open={planOpen}
         initialView={planView}
         initialStayId={planStayId}
+        initialRoomType={planRoomType}
+        photoViewerOpen={photoViewer !== null}
+        onOpenPhotos={openPhotoViewer}
         onClose={closePlan}
+      />
+      <GalleryLightbox
+        open={galleryView !== null}
+        view={galleryView ?? "grid"}
+        index={galleryIndex}
+        onIndexChange={setGalleryIndex}
+        onOpenPhoto={(index) => {
+          setGalleryIndex(index);
+          setGalleryView("photo");
+        }}
+        onShowGrid={() => setGalleryView("grid")}
+        onClose={closeGallery}
+        returnFocusRef={galleryReturnFocusRef}
+      />
+      <PhotoLightbox
+        open={photoViewer !== null}
+        photos={photoViewer?.photos ?? []}
+        index={photoViewer?.index ?? 0}
+        title={photoViewer?.title ?? "Фотографии размещения"}
+        onIndexChange={(nextIndex) => setPhotoViewer((current) => (
+          current ? { ...current, index: typeof nextIndex === "function" ? nextIndex(current.index) : nextIndex } : current
+        ))}
+        onClose={closePhotoViewer}
+        returnFocusRef={photoReturnFocusRef}
       />
     </>
   );

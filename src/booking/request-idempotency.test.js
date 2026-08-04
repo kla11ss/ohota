@@ -9,7 +9,7 @@ import {
 const BASE_PAYLOAD = {
   requestKey: "11111111-1111-4111-8111-111111111111",
   stayId: "hotel-room",
-  quantity: 1,
+  roomQuantities: { double: 1, twin: 0, triple: 0 },
   checkIn: "2026-08-01",
   checkOut: "2026-08-05",
   adults: 2,
@@ -66,19 +66,17 @@ test("a corrected contact field after failure rotates requestKey", () => {
 });
 
 test("any changed booking selection after failure rotates requestKey", () => {
-  const housePayload = {
+  const roomPayload = {
     ...BASE_PAYLOAD,
-    stayId: "hunter-house",
-    quantity: undefined,
-    unitIds: ["hunter-house-1"],
+    roomQuantities: { double: 1, twin: 0, triple: 0 },
   };
-  const failedPayloadFingerprint = fingerprintBookingPayload(housePayload);
+  const failedPayloadFingerprint = fingerprintBookingPayload(roomPayload);
   const result = resolveBookingRequestKey({
     currentRequestKey: BASE_PAYLOAD.requestKey,
     failedPayloadFingerprint,
     payload: {
-      ...housePayload,
-      unitIds: ["hunter-house-1", "hunter-house-2"],
+      ...roomPayload,
+      roomQuantities: { double: 1, twin: 1, triple: 0 },
     },
     createRequestKey: () => "44444444-4444-4444-8444-444444444444",
   });

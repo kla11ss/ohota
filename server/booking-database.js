@@ -30,6 +30,7 @@ function mapRequestRow(row) {
     stayId: row.stay_id,
     unitCount: Number(row.unit_count),
     selectedUnitIds: row.selected_unit_ids ?? [],
+    roomQuantities: row.room_quantities ?? null,
     checkIn: asIsoDate(row.check_in),
     checkOut: asIsoDate(row.check_out),
     adults: Number(row.adults),
@@ -98,6 +99,7 @@ export function createPostgresBookingRepository(sql) {
             stay_id,
             unit_count,
             selected_unit_ids,
+            room_quantities,
             check_in,
             check_out,
             adults,
@@ -114,6 +116,7 @@ export function createPostgresBookingRepository(sql) {
             ${metadata.stayId},
             ${metadata.unitCount},
             ${metadata.selectedUnitIds},
+            ${metadata.roomQuantities},
             ${metadata.checkIn},
             ${metadata.checkOut},
             ${metadata.adults},
@@ -366,6 +369,7 @@ export function createPostgresBookingRepository(sql) {
         date: asIsoDate(row.night_date),
         unitId: row.unit_id,
         stayId: row.stay_id,
+        roomType: row.room_type ?? null,
         available: Boolean(row.available),
       }));
     },
@@ -376,6 +380,7 @@ export function createPostgresBookingRepository(sql) {
           ${selection.stayId},
           ${selection.unitCount},
           ${selection.selectedUnitIds},
+          ${selection.roomQuantities},
           ${selection.checkIn},
           ${selection.checkOut}
         )
@@ -395,13 +400,15 @@ function intervalsOverlap(first, second) {
 }
 
 const PHYSICAL_UNITS = Object.freeze([
-  ...Array.from({ length: 6 }, (_, index) => ({
-    id: `hotel-room-${index + 1}`,
-    stayId: "hotel-room",
-  })),
-  { id: "cottage", stayId: "cottage" },
-  { id: "hunter-house-1", stayId: "hunter-house" },
-  { id: "hunter-house-2", stayId: "hunter-house" },
+  { id: "hotel-room-1", stayId: "hotel-room", roomType: "double", active: true },
+  { id: "hotel-room-2", stayId: "hotel-room", roomType: "twin", active: true },
+  { id: "hotel-room-3", stayId: "hotel-room", roomType: "twin", active: true },
+  { id: "hotel-room-4", stayId: "hotel-room", roomType: "triple", active: true },
+  { id: "hotel-room-5", stayId: "hotel-room", roomType: "triple", active: true },
+  { id: "hotel-room-6", stayId: "hotel-room", roomType: null, active: false },
+  { id: "cottage", stayId: "cottage", roomType: null, active: true },
+  { id: "hunter-house-1", stayId: "hunter-house", roomType: null, active: true },
+  { id: "hunter-house-2", stayId: "hunter-house", roomType: null, active: true },
 ]);
 
 export function createMemoryBookingRepository(options = {}) {
@@ -703,12 +710,20 @@ export function createMemoryBookingRepository(options = {}) {
         return { ok: false, code: "invalid_status", status: request.status, allocatedUnitIds: [] };
       }
 
-      const stayUnits = PHYSICAL_UNITS.filter((unit) => unit.stayId === request.stayId);
+      const stayUnits = PHYSICAL_UNITS.filter((unit) => unit.stayId === request.stayId && unit.active);
       const desiredIds = request.stayId === "hotel-room"
-        ? stayUnits
-          .filter((unit) => !occupied(unit.id, request.checkIn, request.checkOut))
-          .slice(0, request.unitCount)
-          .map((unit) => unit.id)
+        ? request.roomQuantities
+          ? Object.entries(request.roomQuantities).flatMap(([roomType, quantity]) => stayUnits
+            .filter((unit) => (
+              unit.roomType === roomType
+              && !occupied(unit.id, request.checkIn, request.checkOut)
+            ))
+            .slice(0, quantity)
+            .map((unit) => unit.id))
+          : stayUnits
+            .filter((unit) => !occupied(unit.id, request.checkIn, request.checkOut))
+            .slice(0, request.unitCount)
+            .map((unit) => unit.id)
         : request.stayId === "cottage"
           ? ["cottage"]
           : request.selectedUnitIds;
@@ -764,11 +779,12 @@ export function createMemoryBookingRepository(options = {}) {
     async listAvailability(from, to) {
       const rows = [];
       for (let cursor = from; cursor < to; cursor = nextIsoDate(cursor)) {
-        for (const unit of PHYSICAL_UNITS) {
+        for (const unit of PHYSICAL_UNITS.filter((item) => item.active)) {
           rows.push({
             date: cursor,
             unitId: unit.id,
             stayId: unit.stayId,
+            roomType: unit.roomType,
             available: !occupied(unit.id, cursor, nextIsoDate(cursor)),
           });
         }
@@ -777,7 +793,7 @@ export function createMemoryBookingRepository(options = {}) {
     },
 
     async checkAvailability(selection) {
-      const stayUnits = PHYSICAL_UNITS.filter((unit) => unit.stayId === selection.stayId);
+      const stayUnits = PHYSICAL_UNITS.filter((unit) => unit.stayId === selection.stayId && unit.active);
       const availableIds = stayUnits
         .filter((unit) => !occupied(unit.id, selection.checkIn, selection.checkOut))
         .map((unit) => unit.id);
@@ -785,7 +801,13 @@ export function createMemoryBookingRepository(options = {}) {
         ? ["cottage"]
         : selection.selectedUnitIds;
       const available = selection.stayId === "hotel-room"
-        ? availableIds.length >= selection.unitCount
+        ? selection.roomQuantities
+          ? Object.entries(selection.roomQuantities).every(([roomType, quantity]) => (
+            stayUnits.filter((unit) => (
+              unit.roomType === roomType && availableIds.includes(unit.id)
+            )).length >= quantity
+          ))
+          : availableIds.length >= selection.unitCount
         : desiredIds.every((unitId) => availableIds.includes(unitId));
       return {
         available,

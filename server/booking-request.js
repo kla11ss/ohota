@@ -4,8 +4,11 @@ import {
   calculateBookingTotal,
   formatNightlyRate,
   formatRubles,
+  getRoomQuantityTotal,
   getSelectionCapacity,
   getStayById,
+  ROOM_TYPE_IDS,
+  roomTypes,
 } from "../src/booking/catalog.js";
 import {
   createRequestId,
@@ -109,40 +112,48 @@ export function calculateNights(checkIn, checkOut) {
 }
 
 export function validateStaySelection(stay, payload) {
-  if (stay.selectionType === "units") {
-    if (!Array.isArray(payload.unitIds)) {
-      return { ok: false, error: "Выберите хотя бы один дом охотника." };
-    }
-
-    const unitIds = payload.unitIds.map((id) => clean(id, limits.unitId));
-    const allowedIds = new Set(stay.unitOptions.map((unit) => unit.id));
+  if (stay.selectionType === "room-types") {
     if (
-      unitIds.length < stay.minUnits
-      || unitIds.length > stay.maxUnits
-      || new Set(unitIds).size !== unitIds.length
-      || unitIds.some((id) => !allowedIds.has(id))
+      !payload.roomQuantities
+      || typeof payload.roomQuantities !== "object"
+      || Array.isArray(payload.roomQuantities)
     ) {
-      return { ok: false, error: "Выберите дом охотника № 1, № 2 или оба дома." };
+      return { ok: false, error: "Выберите хотя бы один тип номера." };
     }
 
-    return { ok: true, selection: { unitIds } };
+    const keys = Object.keys(payload.roomQuantities);
+    if (keys.some((key) => !ROOM_TYPE_IDS.includes(key))) {
+      return { ok: false, error: "Передан неизвестный тип номера." };
+    }
+
+    const roomQuantities = Object.fromEntries(roomTypes.map((roomType) => [
+      roomType.id,
+      payload.roomQuantities[roomType.id] ?? 0,
+    ]));
+    const invalidRoomType = roomTypes.find((roomType) => (
+      !Number.isInteger(roomQuantities[roomType.id])
+      || roomQuantities[roomType.id] < 0
+      || roomQuantities[roomType.id] > roomType.maxUnits
+    ));
+    const unitCount = getRoomQuantityTotal(roomQuantities);
+    if (invalidRoomType || unitCount < stay.minUnits || unitCount > stay.maxUnits) {
+      return { ok: false, error: "Выберите от одного до пяти номеров, не превышая доступное количество каждого типа." };
+    }
+
+    return { ok: true, selection: { roomQuantities } };
   }
 
   if (stay.selectionType === "fixed") {
+    if (payload.roomQuantities !== undefined && payload.roomQuantities !== null) {
+      return { ok: false, error: "Для коттеджа нельзя выбирать типы номеров." };
+    }
     if (payload.quantity !== undefined && payload.quantity !== 1) {
       return { ok: false, error: "Коттедж бронируется целиком." };
     }
     return { ok: true, selection: { quantity: 1 } };
   }
 
-  if (
-    !Number.isInteger(payload.quantity)
-    || payload.quantity < stay.minUnits
-    || payload.quantity > stay.maxUnits
-  ) {
-    return { ok: false, error: `Выберите от ${stay.minUnits} до ${stay.maxUnits} номеров.` };
-  }
-  return { ok: true, selection: { quantity: payload.quantity } };
+  return { ok: false, error: "Выберите доступный вариант размещения." };
 }
 
 export function validateBookingDates(payload, today = new Date()) {
@@ -177,11 +188,9 @@ export function validateAvailabilitySelection(payload, today = new Date()) {
   const datesResult = validateBookingDates(payload, today);
   if (!datesResult.ok) return datesResult;
 
-  const selectedUnitIds = stay.selectionType === "units"
-    ? selectionResult.selection.unitIds
-    : [];
-  const unitCount = stay.selectionType === "units"
-    ? selectedUnitIds.length
+  const selectedUnitIds = [];
+  const unitCount = stay.selectionType === "room-types"
+    ? getRoomQuantityTotal(selectionResult.selection.roomQuantities)
     : selectionResult.selection.quantity;
 
   return {
@@ -192,6 +201,7 @@ export function validateAvailabilitySelection(payload, today = new Date()) {
       stayId: stay.id,
       unitCount,
       selectedUnitIds,
+      roomQuantities: selectionResult.selection.roomQuantities ?? null,
       ...datesResult,
     },
   };
@@ -212,7 +222,16 @@ export function validateBookingRequest(payload, today = new Date()) {
 
   const base = validateAvailabilitySelection(payload, today);
   if (!base.ok) return base;
-  const { stay, selection, checkIn, checkOut, nights, unitCount, selectedUnitIds } = base.selection;
+  const {
+    stay,
+    selection,
+    checkIn,
+    checkOut,
+    nights,
+    unitCount,
+    selectedUnitIds,
+    roomQuantities,
+  } = base.selection;
 
   const { adults, children } = payload;
   if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0) {
@@ -239,6 +258,7 @@ export function validateBookingRequest(payload, today = new Date()) {
       stayId: stay.id,
       unitCount,
       selectedUnitIds,
+      roomQuantities,
       checkIn,
       checkOut,
       nights,
@@ -272,11 +292,10 @@ function formatDate(isoDate) {
 }
 
 function formatSelection(request) {
-  if (request.stay.selectionType === "units") {
-    const selectedIds = new Set(request.selection.unitIds);
-    return request.stay.unitOptions
-      .filter((unit) => selectedIds.has(unit.id))
-      .map((unit) => unit.label)
+  if (request.stay.selectionType === "room-types") {
+    return roomTypes
+      .filter((roomType) => request.selection.roomQuantities[roomType.id] > 0)
+      .map((roomType) => `${request.selection.roomQuantities[roomType.id]} × ${roomType.shortLabel.toLocaleLowerCase("ru-RU")}`)
       .join(", ");
   }
   if (request.stay.selectionType === "fixed") return "Коттедж целиком";
@@ -353,6 +372,7 @@ function bookingMetadata(request, id) {
     stayId: request.stayId,
     unitCount: request.unitCount,
     selectedUnitIds: [...request.selectedUnitIds].sort(),
+    roomQuantities: request.roomQuantities,
     checkIn: request.checkIn,
     checkOut: request.checkOut,
     adults: request.adults,
@@ -464,6 +484,7 @@ export async function processBookingRequest(payload, environment = process.env, 
       stayId: validation.request.stayId,
       unitCount: validation.request.unitCount,
       selectedUnitIds: validation.request.selectedUnitIds,
+      roomQuantities: validation.request.roomQuantities,
       checkIn: validation.request.checkIn,
       checkOut: validation.request.checkOut,
     });

@@ -22,6 +22,7 @@ function anonymousRequest(overrides = {}) {
     stayId: "hotel-room",
     unitCount: 2,
     selectedUnitIds: [],
+    roomQuantities: { double: 1, twin: 1, triple: 0 },
     checkIn: "2026-08-01",
     checkOut: "2026-08-04",
     adults: 3,
@@ -48,19 +49,21 @@ test("availability range is ISO, bounded, and uses an exclusive `to`", () => {
   assert.equal(validateAvailabilityRange({ from: "2026-07-21", to: "2027-07-22" }, TODAY).ok, false);
 });
 
-test("public calendar aggregates hotel inventory and keeps house units anonymous", () => {
+test("public calendar aggregates each room type and omits hunter houses", () => {
   const result = formatAvailability("2026-08-01", "2026-08-03", [
-    { date: "2026-08-01", unitId: "hotel-room-1", stayId: "hotel-room", available: false },
-    { date: "2026-08-01", unitId: "hotel-room-2", stayId: "hotel-room", available: false },
+    { date: "2026-08-01", unitId: "hotel-room-1", stayId: "hotel-room", roomType: "double", available: false },
+    { date: "2026-08-01", unitId: "hotel-room-2", stayId: "hotel-room", roomType: "twin", available: false },
     { date: "2026-08-02", unitId: "cottage", stayId: "cottage", available: false },
     { date: "2026-08-02", unitId: "hunter-house-1", stayId: "hunter-house", available: false },
   ]);
 
   assert.deepEqual(Object.keys(result.days), ["2026-08-01", "2026-08-02"]);
-  assert.equal(result.days["2026-08-01"].hotelRoom.remaining, 4);
-  assert.equal(result.days["2026-08-01"].hotelRoom.available, true);
+  assert.equal(result.days["2026-08-01"].rooms.double.remaining, 0);
+  assert.equal(result.days["2026-08-01"].rooms.double.available, false);
+  assert.equal(result.days["2026-08-01"].rooms.twin.remaining, 1);
+  assert.equal(result.days["2026-08-01"].rooms.triple.remaining, 2);
   assert.equal(result.days["2026-08-02"].cottage.available, false);
-  assert.equal(result.days["2026-08-02"].hunterHouses["hunter-house-1"].available, false);
+  assert.equal(Object.hasOwn(result.days["2026-08-02"], "hunterHouses"), false);
   assert.equal(JSON.stringify(result).includes("requestId"), false);
 });
 
@@ -92,25 +95,26 @@ test("confirmed [check-in, check-out) allocation blocks nights but not the check
     from: "2026-08-01",
     to: "2026-08-05",
   }, {}, { today: TODAY, repository });
-  assert.equal(calendar.body.days["2026-08-01"].hotelRoom.remaining, 4);
-  assert.equal(calendar.body.days["2026-08-03"].hotelRoom.remaining, 4);
-  assert.equal(calendar.body.days["2026-08-04"].hotelRoom.remaining, 6);
+  assert.equal(calendar.body.days["2026-08-01"].rooms.double.remaining, 0);
+  assert.equal(calendar.body.days["2026-08-03"].rooms.twin.remaining, 1);
+  assert.equal(calendar.body.days["2026-08-04"].rooms.double.remaining, 1);
+  assert.equal(calendar.body.days["2026-08-04"].rooms.twin.remaining, 2);
 });
 
-test("range preflight accounts for requested hotel quantity and selected hunter houses", async () => {
+test("range preflight accounts for each requested room type", async () => {
   const repository = createMemoryBookingRepository();
   await repository.createOrGetRequest(anonymousRequest({ unitCount: 2 }));
   await repository.confirmRequest("11111111-1111-4111-8111-111111111111", 99);
 
   const hotel = await processAvailabilityCheck({
     stayId: "hotel-room",
-    quantity: 5,
+    roomQuantities: { double: 1, twin: 0, triple: 0 },
     checkIn: "2026-08-02",
     checkOut: "2026-08-06",
   }, {}, { today: TODAY, repository });
   const boundary = await processAvailabilityCheck({
     stayId: "hotel-room",
-    quantity: 6,
+    roomQuantities: { double: 1, twin: 2, triple: 2 },
     checkIn: "2026-08-04",
     checkOut: "2026-08-06",
   }, {}, { today: TODAY, repository });

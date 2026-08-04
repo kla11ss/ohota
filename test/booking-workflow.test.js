@@ -15,7 +15,7 @@ function payload(overrides = {}) {
   return {
     requestKey: "31111111-1111-4111-8111-111111111111",
     stayId: "hotel-room",
-    quantity: 2,
+    roomQuantities: { double: 1, twin: 1, triple: 0 },
     checkIn: "2026-08-01",
     checkOut: "2026-08-05",
     adults: 3,
@@ -68,12 +68,12 @@ test("server rejects an unavailable range before storing or notifying", async ()
   const repository = createMemoryBookingRepository();
   const counter = { count: 0 };
   const options = { today: TODAY, repository, sendBookingRequest: successfulDelivery(counter) };
-  const first = await processBookingRequest(payload({ quantity: 2 }), ENVIRONMENT, options);
+  const first = await processBookingRequest(payload(), ENVIRONMENT, options);
   await repository.confirmRequest(first.body.requestId, 99);
 
   const second = await processBookingRequest(payload({
     requestKey: "41111111-1111-4111-8111-111111111111",
-    quantity: 5,
+    roomQuantities: { double: 1, twin: 2, triple: 2 },
     adults: 5,
     children: 0,
   }), ENVIRONMENT, options);
@@ -82,6 +82,38 @@ test("server rejects an unavailable range before storing or notifying", async ()
   assert.match(second.body.error, /заняты/);
   assert.equal(counter.count, 1);
   assert.equal(repository.snapshot().requests.length, 1);
+});
+
+test("a full mixed order atomically allocates the five typed rooms", async () => {
+  const repository = createMemoryBookingRepository();
+  const counter = { count: 0 };
+  const result = await processBookingRequest(payload({
+    requestKey: "42222222-2222-4222-8222-222222222222",
+    roomQuantities: { double: 1, twin: 2, triple: 2 },
+    checkOut: "2026-08-02",
+    adults: 12,
+    children: 0,
+  }), ENVIRONMENT, {
+    today: TODAY,
+    repository,
+    sendBookingRequest: successfulDelivery(counter),
+  });
+
+  assert.equal(result.ok, true);
+  const stored = await repository.getRequest(result.body.requestId);
+  assert.equal(stored.capacity, 12);
+  assert.equal(stored.total, 32_500);
+  assert.deepEqual(stored.roomQuantities, { double: 1, twin: 2, triple: 2 });
+
+  const confirmation = await repository.confirmRequest(result.body.requestId, 99);
+  assert.equal(confirmation.ok, true);
+  assert.deepEqual(confirmation.allocatedUnitIds, [
+    "hotel-room-1",
+    "hotel-room-2",
+    "hotel-room-3",
+    "hotel-room-4",
+    "hotel-room-5",
+  ]);
 });
 
 test("failed Telegram notification is retryable once and keeps one anonymous row", async () => {

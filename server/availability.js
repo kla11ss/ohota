@@ -6,6 +6,7 @@ import {
   validateAvailabilitySelection,
 } from "./booking-request.js";
 import { DATABASE_NOT_CONFIGURED, getBookingRepository } from "./booking-database.js";
+import { roomTypes } from "../src/booking/catalog.js";
 
 const MAX_PUBLIC_RANGE_DAYS = 370;
 
@@ -30,12 +31,11 @@ export function validateAvailabilityRange(query, today = new Date()) {
 
 function emptyDay() {
   return {
-    hotelRoom: { remaining: 6, available: true },
+    rooms: Object.fromEntries(roomTypes.map((roomType) => [roomType.id, {
+      remaining: roomType.maxUnits,
+      available: true,
+    }])),
     cottage: { available: true },
-    hunterHouses: {
-      "hunter-house-1": { available: true },
-      "hunter-house-2": { available: true },
-    },
   };
 }
 
@@ -46,13 +46,11 @@ export function formatAvailability(from, to, rows) {
   for (const row of rows) {
     const day = days[row.date];
     if (!day || row.available) continue;
-    if (row.stayId === "hotel-room") {
-      day.hotelRoom.remaining = Math.max(0, day.hotelRoom.remaining - 1);
-      day.hotelRoom.available = day.hotelRoom.remaining > 0;
+    if (row.stayId === "hotel-room" && day.rooms[row.roomType]) {
+      day.rooms[row.roomType].remaining = Math.max(0, day.rooms[row.roomType].remaining - 1);
+      day.rooms[row.roomType].available = day.rooms[row.roomType].remaining > 0;
     } else if (row.stayId === "cottage") {
       day.cottage.available = false;
-    } else if (row.stayId === "hunter-house" && day.hunterHouses[row.unitId]) {
-      day.hunterHouses[row.unitId].available = false;
     }
   }
   return { from, to, days };

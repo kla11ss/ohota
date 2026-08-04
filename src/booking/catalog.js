@@ -2,46 +2,62 @@ const rubleFormatter = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 0,
 });
 
-// Replace this single value when the confirmed nightly rate becomes available.
-export const HUNTER_HOUSE_PRICE_PER_NIGHT = null;
+export const ROOM_PRICE_PER_NIGHT = 6_500;
+
+export const roomTypes = Object.freeze([
+  Object.freeze({
+    id: "double",
+    label: "Номер с одной двуспальной кроватью",
+    shortLabel: "Двуспальная кровать",
+    bedLabel: "1 двуспальная кровать",
+    capacityPerUnit: 2,
+    maxUnits: 1,
+  }),
+  Object.freeze({
+    id: "twin",
+    label: "Номер с двумя односпальными кроватями",
+    shortLabel: "Две односпальные кровати",
+    bedLabel: "2 односпальные кровати",
+    capacityPerUnit: 2,
+    maxUnits: 2,
+  }),
+  Object.freeze({
+    id: "triple",
+    label: "Номер с тремя односпальными кроватями",
+    shortLabel: "Три односпальные кровати",
+    bedLabel: "3 односпальные кровати",
+    capacityPerUnit: 3,
+    maxUnits: 2,
+  }),
+]);
+
+export const ROOM_TYPE_IDS = Object.freeze(roomTypes.map((roomType) => roomType.id));
+export const EMPTY_ROOM_QUANTITIES = Object.freeze({ double: 0, twin: 0, triple: 0 });
+
+const roomTypeById = new Map(roomTypes.map((roomType) => [roomType.id, roomType]));
 
 export const stayCatalog = Object.freeze([
   Object.freeze({
     id: "hotel-room",
-    label: "Двухместный номер",
-    description: "Номер с отдельным входом, душем, санузлом, гардеробом, телевидением и кондиционером.",
-    selectionType: "quantity",
-    pricePerNight: 6_500,
-    capacityPerUnit: 2,
+    label: "Номера",
+    description: "Три типа номеров с кондиционером, современным телевизором, собственным санузлом и гардеробом.",
+    selectionType: "room-types",
+    pricePerNight: ROOM_PRICE_PER_NIGHT,
     minUnits: 1,
-    maxUnits: 6,
+    maxUnits: 5,
     unitLabel: "номер",
+    roomTypes,
   }),
   Object.freeze({
     id: "cottage",
     label: "Коттедж",
-    description: "Двухэтажный деревянный дом для одной группы до 15 гостей.",
+    description: "Двухэтажный деревянный дом с оборудованной кухней, зоной отдыха, бильярдом и беседкой для группы до 15 гостей.",
     selectionType: "fixed",
     pricePerNight: 45_000,
     capacityPerUnit: 15,
     minUnits: 1,
     maxUnits: 1,
     unitLabel: "коттедж",
-  }),
-  Object.freeze({
-    id: "hunter-house",
-    label: "Дома охотника",
-    description: "Два отдельных дома охотника, каждый рассчитан на группу до 6 гостей.",
-    selectionType: "units",
-    pricePerNight: HUNTER_HOUSE_PRICE_PER_NIGHT,
-    capacityPerUnit: 6,
-    minUnits: 1,
-    maxUnits: 2,
-    unitLabel: "дом",
-    unitOptions: Object.freeze([
-      Object.freeze({ id: "hunter-house-1", label: "Дом охотника № 1" }),
-      Object.freeze({ id: "hunter-house-2", label: "Дом охотника № 2" }),
-    ]),
   }),
 ]);
 
@@ -51,38 +67,57 @@ export function getStayById(id) {
   return stayCatalog.find((stay) => stay.id === id) ?? null;
 }
 
+export function getRoomTypeById(id) {
+  return roomTypeById.get(id) ?? null;
+}
+
+export function createRoomQuantities(initialRoomType = "double") {
+  return {
+    ...EMPTY_ROOM_QUANTITIES,
+    ...(roomTypeById.has(initialRoomType) ? { [initialRoomType]: 1 } : { double: 1 }),
+  };
+}
+
+export function getRoomQuantityTotal(roomQuantities = {}) {
+  return roomTypes.reduce((total, roomType) => {
+    const quantity = roomQuantities[roomType.id];
+    return total + (Number.isInteger(quantity) && quantity > 0 ? quantity : 0);
+  }, 0);
+}
+
+export function getRoomSelectionCapacity(roomQuantities = {}) {
+  return roomTypes.reduce((total, roomType) => {
+    const quantity = roomQuantities[roomType.id];
+    return total + (Number.isInteger(quantity) && quantity > 0
+      ? quantity * roomType.capacityPerUnit
+      : 0);
+  }, 0);
+}
+
 function resolveStay(stayOrId) {
   return typeof stayOrId === "string" ? getStayById(stayOrId) : stayOrId;
 }
 
 function getSelectedUnitCount(stay, selection = {}) {
   if (!stay) return 0;
-
-  if (stay.selectionType === "units") {
-    if (!Array.isArray(selection.unitIds)) return 0;
-
-    const allowedIds = new Set(stay.unitOptions.map((unit) => unit.id));
-    return new Set(selection.unitIds.filter((id) => allowedIds.has(id))).size;
-  }
-
-  if (stay.selectionType === "fixed") {
-    return 1;
-  }
-
+  if (stay.selectionType === "room-types") return getRoomQuantityTotal(selection.roomQuantities);
+  if (stay.selectionType === "fixed") return 1;
   return Number.isInteger(selection.quantity) ? selection.quantity : 0;
 }
 
 export function getSelectionCapacity(stayOrId, selection = {}) {
   const stay = resolveStay(stayOrId);
-  const unitCount = getSelectedUnitCount(stay, selection);
-  return stay ? stay.capacityPerUnit * unitCount : 0;
+  if (!stay) return 0;
+  if (stay.selectionType === "room-types") {
+    return getRoomSelectionCapacity(selection.roomQuantities);
+  }
+  return stay.capacityPerUnit * getSelectedUnitCount(stay, selection);
 }
 
 export const getStayCapacity = getSelectionCapacity;
 
 export function calculateBookingTotal(stayOrId, nights, selection = {}) {
   const stay = resolveStay(stayOrId);
-
   if (!stay || stay.pricePerNight === null || !Number.isInteger(nights) || nights < 1) {
     return null;
   }

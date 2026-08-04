@@ -5,7 +5,10 @@ import {
   processAvailabilityRequest,
 } from "./server/availability.js";
 import { handleBookingRequest } from "./api/booking-request.js";
-import { createMemoryBookingRepository } from "./server/booking-database.js";
+import {
+  createMemoryBookingRepository,
+  getBookingRepository,
+} from "./server/booking-database.js";
 import { processTripRequest } from "./server/trip-request.js";
 
 const maxRequestBodySize = 12 * 1024;
@@ -118,9 +121,15 @@ function bookingAvailabilityApi(environment, repository) {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(async ({ command, mode }) => {
   const environment = loadEnv(mode, process.cwd(), "");
-  const bookingRepository = createMemoryBookingRepository();
+  // When local Telegram delivery is configured, the callback is handled by the
+  // published webhook. Persist the request in the same Neon database so the
+  // Telegram button can resolve it. Keep the in-memory fallback for offline UI
+  // development where DATABASE_URL is intentionally absent.
+  const bookingRepository = command === "serve" && environment.DATABASE_URL
+    ? await getBookingRepository(environment)
+    : createMemoryBookingRepository();
 
   return {
     optimizeDeps: {

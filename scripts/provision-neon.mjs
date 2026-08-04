@@ -86,13 +86,19 @@ try {
     idle_timeout: 20,
   });
 
-  const [verification] = await runtime`
+  const [inventoryVerification] = await owner`
     select
-      current_user as role,
       (select count(*)::integer from public.booking_units) as unit_count,
+      (select count(*)::integer from public.booking_units
+        where stay_id = 'hotel-room' and active and room_type is not null) as typed_room_count,
       to_regprocedure(
         'public.confirm_booking_request(uuid,bigint)'
-      ) is not null as confirm_function,
+      ) is not null as confirm_function
+  `;
+
+  const [runtimeVerification] = await runtime`
+    select
+      current_user as role,
       not has_schema_privilege(
         current_user,
         'public',
@@ -101,10 +107,11 @@ try {
   `;
 
   if (
-    verification.role !== "booking_app"
-    || verification.unit_count !== 9
-    || !verification.confirm_function
-    || !verification.ddl_blocked
+    runtimeVerification.role !== "booking_app"
+    || inventoryVerification.unit_count !== 9
+    || inventoryVerification.typed_room_count !== 5
+    || !inventoryVerification.confirm_function
+    || !runtimeVerification.ddl_blocked
   ) {
     throw new Error("Runtime role verification failed");
   }
@@ -117,6 +124,7 @@ try {
   console.log("Neon booking database is ready.");
   console.log("Runtime role: booking_app");
   console.log("Inventory units: 9");
+  console.log("Active typed rooms: 5");
   console.log("Owner credential removed from .env");
 } finally {
   if (runtime) await runtime.end({ timeout: 2 }).catch(() => {});

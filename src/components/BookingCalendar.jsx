@@ -17,6 +17,7 @@ import {
   updateBookingRange,
   weekdayIndexMondayFirst,
 } from "../booking/date-utils.js";
+import { roomTypes } from "../booking/catalog.js";
 
 const WEEKDAYS = [
   ["Пн", "Понедельник"],
@@ -37,6 +38,8 @@ const WEEKDAYS_ARIA = [
   "суббота",
   "воскресенье",
 ];
+
+const EMPTY_ROOM_QUANTITIES = Object.freeze({});
 
 function clampDateKey(dateKey, minDate, maxDate) {
   if (compareDateKeys(dateKey, minDate) < 0) return minDate;
@@ -59,20 +62,34 @@ function chunkWeekRows(days) {
 
 export function getBookingDayAvailability(dayRecord, {
   stayId,
-  quantity = 1,
-  unitIds = [],
+  roomQuantities = EMPTY_ROOM_QUANTITIES,
 } = {}) {
   if (!dayRecord || typeof dayRecord !== "object") {
     return { known: false, available: true, remainingUnits: null };
   }
 
   if (stayId === "hotel-room") {
-    const remaining = dayRecord.hotelRoom?.remaining;
-    const known = Number.isInteger(remaining) && typeof dayRecord.hotelRoom?.available === "boolean";
+    const selectedRoomTypes = roomTypes.filter((roomType) => roomQuantities[roomType.id] > 0);
+    const states = selectedRoomTypes.map((roomType) => ({
+      roomType,
+      quantity: roomQuantities[roomType.id],
+      remaining: dayRecord.rooms?.[roomType.id]?.remaining,
+      available: dayRecord.rooms?.[roomType.id]?.available,
+    }));
+    const known = states.length > 0 && states.every((state) => (
+      Number.isInteger(state.remaining) && typeof state.available === "boolean"
+    ));
+    const remainingUnits = known
+      ? states.reduce((total, state) => total + Math.max(0, state.remaining), 0)
+      : null;
     return {
       known,
-      available: !known || (dayRecord.hotelRoom.available && remaining >= quantity),
-      remainingUnits: known ? Math.max(0, remaining) : null,
+      available: !known || states.every((state) => state.available && state.remaining >= state.quantity),
+      limited: known && states.some((state) => state.remaining < state.roomType.maxUnits),
+      remainingUnits,
+      remainingDescription: known
+        ? states.map((state) => `${state.roomType.shortLabel.toLocaleLowerCase("ru-RU")}: ${state.remaining}`).join(", ")
+        : "",
     };
   }
 
@@ -82,17 +99,6 @@ export function getBookingDayAvailability(dayRecord, {
       known: typeof available === "boolean",
       available: typeof available !== "boolean" || available,
       remainingUnits: typeof available === "boolean" ? Number(available) : null,
-    };
-  }
-
-  if (stayId === "hunter-house") {
-    const uniqueUnitIds = [...new Set(unitIds)];
-    const unitStates = uniqueUnitIds.map((unitId) => dayRecord.hunterHouses?.[unitId]?.available);
-    const known = unitStates.length > 0 && unitStates.every((available) => typeof available === "boolean");
-    return {
-      known,
-      available: !known || unitStates.every(Boolean),
-      remainingUnits: known ? unitStates.filter(Boolean).length : null,
     };
   }
 
@@ -106,8 +112,7 @@ export function BookingCalendar({
   priceLabel = "",
   unknownPrice = false,
   stayId = "hotel-room",
-  quantity = 1,
-  unitIds = [],
+  roomQuantities = EMPTY_ROOM_QUANTITIES,
   availabilityDays = {},
   availabilityStatus = "idle",
   availabilityError = "",
@@ -138,20 +143,14 @@ export function BookingCalendar({
     [maxDate, minDate, monthKeys],
   );
 
-  const unitIdsKey = unitIds.join("|");
-  const requestedUnitIds = useMemo(
-    () => unitIdsKey ? unitIdsKey.split("|") : [],
-    [unitIdsKey],
-  );
   const selectionStart = isDateKey(checkIn) ? checkIn : "";
   const selectionEnd = isDateKey(checkOut) ? checkOut : "";
   const getDateAvailability = useCallback(
     (dateKey) => getBookingDayAvailability(availabilityDays[dateKey], {
       stayId,
-      quantity,
-      unitIds: requestedUnitIds,
+      roomQuantities,
     }),
-    [availabilityDays, quantity, requestedUnitIds, stayId],
+    [availabilityDays, roomQuantities, stayId],
   );
   const isNightAvailable = useCallback(
     (dateKey) => getDateAvailability(dateKey).available,
@@ -461,8 +460,8 @@ export function BookingCalendar({
                       const isCheckoutOnly = (isOccupied || isMaximumCheckoutBoundary) && canChoose;
                       const isHotelLimited = stayId === "hotel-room"
                         && availability.known
-                        && availability.remainingUnits > 0
-                        && availability.remainingUnits < 6;
+                        && availability.available
+                        && availability.limited;
                       const availabilityDescription = isMaximumCheckoutBoundary
                         ? canChoose
                           ? "можно выбрать только как дату выезда"
@@ -471,7 +470,7 @@ export function BookingCalendar({
                           ? "доступность уточняется"
                         : availability.available
                           ? stayId === "hotel-room"
-                            ? `осталось номеров: ${availability.remainingUnits}`
+                            ? `остаток по выбранным типам: ${availability.remainingDescription}`
                             : "доступно для запроса"
                           : isCheckoutOnly
                             ? "занято для заезда, можно выбрать как дату выезда"

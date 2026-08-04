@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   ArrowRight,
   CalendarBlank,
-  CaretDown,
   CheckCircle,
   MapPin,
   Phone,
@@ -10,14 +9,28 @@ import {
 } from "@phosphor-icons/react";
 import { formatRubles, getStayById } from "../booking/catalog.js";
 import {
+  cottagePresentation,
+  roomPresentations,
+  stayOverviewPhotos,
+} from "../accommodation.js";
+import { sitePhotos } from "../gallery.js";
+import {
   confirmationItems,
   directions,
-  huntingGroups,
   journeySteps,
   natureItems,
   stays,
 } from "../content.js";
+import {
+  enclosureServices,
+  huntingCategories,
+  huntingConditions,
+  huntingGallery,
+  huntingIntro,
+} from "../hunting.js";
 import { JourneyRoadmap } from "./JourneyRoadmap.jsx";
+import { Photo } from "./Photo.jsx";
+import { PhotoCarousel } from "./PhotoCarousel.jsx";
 
 function handleTabKey(event, items, activeId, onSelect, prefix) {
   const currentIndex = items.findIndex((item) => item.id === activeId);
@@ -45,12 +58,8 @@ export function IntroSection() {
       </p>
       <div className="intro-notes">
         <p>
-          «Великовское» объединяет охоту, рыбалку, природные маршруты и отдых на берегу
-          Волги в одной индивидуально согласованной программе.
-        </p>
-        <p className="editorial-copy">
-          Фактический состав поездки зависит от сезона, действующих правил, погоды,
-          состояния угодий и доступности команды.
+          «Великовское» объединяет охоту, рыбалку, природные маршруты и отдых у Волги в
+          одной программе.
         </p>
       </div>
     </section>
@@ -77,8 +86,7 @@ export function DirectionsSection() {
               <p>{direction.text}</p>
             </div>
             <div className="direction-row__media">
-              <img src={direction.image} alt={direction.alt} loading="lazy" />
-              <small>Иллюстративное изображение</small>
+              <Photo base={direction.image} alt={direction.alt} loading="lazy" />
               <ArrowRight size={18} weight="light" />
             </div>
           </a>
@@ -91,13 +99,13 @@ export function DirectionsSection() {
 export function TerritorySection() {
   return (
     <section className="territory" id="territory" aria-labelledby="territory-title">
-      <img
+      <Photo
+        base={sitePhotos.territoryDesktop}
+        mobileBase={sitePhotos.territoryMobile}
         className="territory__image"
-        src="/images/volga-aerial.webp"
-        alt="Вид с воздуха на Волгу, острова и леса"
+        alt="Деревянный причал у широкого лесного водоёма"
         loading="lazy"
       />
-      <span className="territory__caption">Иллюстративное изображение</span>
       <div className="territory__panel">
         <p className="section-label section-label--light">Территория</p>
         <h2 id="territory-title">На левом берегу Волги</h2>
@@ -113,101 +121,124 @@ export function TerritorySection() {
   );
 }
 
-export function HuntingSection() {
-  const [groupId, setGroupId] = useState(huntingGroups[0].id);
-  const [openItem, setOpenItem] = useState(huntingGroups[0].items[0].title);
-  const activeGroup = huntingGroups.find((group) => group.id === groupId) ?? huntingGroups[0];
+function HuntingOfferCard({ offer }) {
+  return (
+    <article className={`hunting-offer-card${offer.rates.length >= 4 ? " hunting-offer-card--wide" : ""}`}>
+      <header className="hunting-offer-card__head">
+        {offer.group ? <p>{offer.group}</p> : null}
+        <h4>{offer.animal}</h4>
+      </header>
+      <dl className="hunting-rates">
+        {offer.rates.map((rate, index) => (
+          <div className={rate.total ? "hunting-rate hunting-rate--total" : "hunting-rate"} key={`${offer.id}-${index}`}>
+            <dt>{rate.age ?? rate.weight ?? rate.label ?? "Стоимость"}</dt>
+            <dd>
+              <strong>{rate.price}</strong>
+              {rate.note ? <span>{rate.note}</span> : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {offer.note ? <p className="hunting-offer-card__note">{offer.note}</p> : null}
+    </article>
+  );
+}
 
-  const selectGroup = (id) => {
-    const next = huntingGroups.find((group) => group.id === id);
-    setGroupId(id);
-    setOpenItem(next?.items[0].title ?? "");
-  };
+export function HuntingSection({ onPlan }) {
+  const [categoryId, setCategoryId] = useState(huntingCategories[0].id);
+  const activeCategory = huntingCategories.find((category) => category.id === categoryId) ?? huntingCategories[0];
 
   return (
     <section className="hunting-section page-shell" id="hunting" aria-labelledby="hunting-title">
-      <div className="section-head section-head--wide">
+      <PhotoCarousel
+        autoplayMs={4000}
+        className="hunting-gallery"
+        horizontal
+        label="Места охоты в Великовском"
+        photos={huntingGallery}
+        priorityFirst
+        showCaption
+      />
+
+      <div className="hunting-intro">
         <div>
           <p className="section-label">Ключевая специализация</p>
-          <h2 id="hunting-title">Охота</h2>
+          <h2 id="hunting-title">Охота в Великовском</h2>
         </div>
-        <p>
-          Индивидуальный маршрут собирается из интересов группы, сопровождения и особенностей
-          сезона.
-        </p>
+        <p>{huntingIntro}</p>
       </div>
 
-      <div className="hunting-layout">
-        <figure className="hunting-media">
-          <img
-            src="/images/hunting-guide.webp"
-            alt="Иллюстративная сцена: охотники с проводником идут по лесу"
-            loading="lazy"
-          />
-          <figcaption>Иллюстративная фотография</figcaption>
-        </figure>
-
-        <div className="hunting-catalog">
-          <div className="catalog-tabs" role="tablist" aria-label="Категории охоты">
-            {huntingGroups.map((group) => (
-              <button
-                type="button"
-                role="tab"
-                id={`hunting-tab-${group.id}`}
-                aria-controls="hunting-panel"
-                aria-selected={group.id === groupId}
-                tabIndex={group.id === groupId ? 0 : -1}
-                className={group.id === groupId ? "is-active" : ""}
-                onClick={() => selectGroup(group.id)}
-                onKeyDown={(event) => handleTabKey(event, huntingGroups, groupId, selectGroup, "hunting-tab")}
-                key={group.id}
-              >
-                {group.label}
-              </button>
-            ))}
-          </div>
-
-          <div
-            className="catalog-list"
-            role="tabpanel"
-            id="hunting-panel"
-            aria-labelledby={`hunting-tab-${groupId}`}
+      <div className="hunting-tabs" role="tablist" aria-label="Форматы охоты">
+        {huntingCategories.map((category) => (
+          <button
+            type="button"
+            role="tab"
+            id={`hunting-tab-${category.id}`}
+            aria-controls="hunting-panel"
+            aria-selected={category.id === categoryId}
+            tabIndex={category.id === categoryId ? 0 : -1}
+            className={category.id === categoryId ? "is-active" : ""}
+            onClick={() => setCategoryId(category.id)}
+            onKeyDown={(event) => handleTabKey(
+              event,
+              huntingCategories,
+              categoryId,
+              setCategoryId,
+              "hunting-tab",
+            )}
+            key={category.id}
           >
-            {activeGroup.items.map((item, itemIndex) => {
-              const isOpen = item.title === openItem;
-              const buttonId = `hunting-item-${groupId}-${itemIndex}`;
-              const detailId = `hunting-detail-${groupId}-${itemIndex}`;
-              return (
-                <article className={`catalog-item ${isOpen ? "is-open" : ""}`} key={item.title}>
-                  <button
-                    type="button"
-                    id={buttonId}
-                    aria-expanded={isOpen}
-                    aria-controls={detailId}
-                    onClick={() => setOpenItem(isOpen ? "" : item.title)}
-                  >
-                    <span>{item.title}</span>
-                    <CaretDown size={17} weight="regular" />
-                  </button>
-                  <div
-                    className="catalog-item__detail"
-                    id={detailId}
-                    role="region"
-                    aria-labelledby={buttonId}
-                    hidden={!isOpen}
-                  >
-                    <p>{item.detail}</p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+            {category.label}
+          </button>
+        ))}
+      </div>
 
-          <p className="catalog-note">
-            Мы не обещаем гарантированный выход животного или трофей: результат зависит от
-            природы, погоды, правил и действий участника.
-          </p>
+      <div
+        className="hunting-panel"
+        role="tabpanel"
+        id="hunting-panel"
+        aria-labelledby={`hunting-tab-${categoryId}`}
+      >
+        <div className="hunting-panel__head">
+          <h3>{activeCategory.label}</h3>
+          <p>{activeCategory.notice}</p>
         </div>
+
+        <div className="hunting-offer-grid">
+          {activeCategory.offers.map((offer) => (
+            <HuntingOfferCard offer={offer} key={offer.id} />
+          ))}
+        </div>
+
+        {categoryId === "enclosure" ? (
+          <aside className="hunting-services" aria-labelledby="hunting-services-title">
+            <div>
+              <p className="section-label">Оплачиваются отдельно</p>
+              <h3 id="hunting-services-title">Дополнительные услуги</h3>
+              <p>Эти услуги не включены в стоимость животного.</p>
+            </div>
+            <dl>
+              {enclosureServices.map((service) => (
+                <div key={service.id}>
+                  <dt>{service.name}</dt>
+                  <dd>{service.price}</dd>
+                </div>
+              ))}
+            </dl>
+          </aside>
+        ) : null}
+      </div>
+
+      <aside className="hunting-conditions" aria-labelledby="hunting-conditions-title">
+        <p className="section-label">Важно перед поездкой</p>
+        <h3 id="hunting-conditions-title">{huntingConditions.title}</h3>
+        <p>{huntingConditions.text}</p>
+      </aside>
+
+      <div className="hunting-action">
+        <button type="button" className="pill-button" onClick={onPlan}>
+          Уточнить условия охоты <ArrowRight size={17} weight="regular" />
+        </button>
       </div>
     </section>
   );
@@ -222,9 +253,6 @@ export function JourneySection({ onPlan }) {
             <p className="section-label section-label--light">Организация поездки</p>
             <h2 id="journey-title">От идеи до возвращения на базу</h2>
           </div>
-          <button type="button" className="text-link text-link--light" onClick={onPlan}>
-            Обсудить программу <ArrowRight size={17} weight="regular" />
-          </button>
         </div>
 
         <JourneyRoadmap items={journeySteps} onPlan={onPlan} />
@@ -240,12 +268,11 @@ export function NatureSection() {
     <section className="nature-section page-shell" id="nature" aria-labelledby="nature-title">
       <div className="nature-layout">
         <figure className="nature-media">
-          <img
-            src="/images/fishing-dawn.webp"
-            alt="Иллюстративная сцена рыбалки на спокойной воде"
+          <Photo
+            base={sitePhotos.nature}
+            alt="Лесная лестница, ведущая к берегу водоёма"
             loading="lazy"
           />
-          <figcaption>Иллюстративная фотография</figcaption>
         </figure>
 
         <div className="nature-content">
@@ -282,14 +309,14 @@ export function NatureSection() {
   );
 }
 
-export function StaySection({ onBook }) {
+export function StaySection({ onBook, onOpenPhotos }) {
   const [activeStay, setActiveStay] = useState(stays[0].id);
   const stay = stays.find((item) => item.id === activeStay) ?? stays[0];
   const bookingStay = getStayById(stay.id);
-  const price = bookingStay?.pricePerNight == null
-    ? "X ₽"
-    : formatRubles(bookingStay.pricePerNight);
-  const priceUnit = stay.id === "hotel-room" ? "за номер / сутки" : "за объект / сутки";
+  const overviewPhoto = activeStay === "cottage"
+    ? stayOverviewPhotos.cottage
+    : stayOverviewPhotos.rooms;
+  const options = activeStay === "cottage" ? [cottagePresentation] : roomPresentations;
 
   return (
     <section className="stay-section" id="stay" aria-labelledby="stay-title">
@@ -304,13 +331,16 @@ export function StaySection({ onBook }) {
       </div>
 
       <div className="page-shell stay-layout">
-        <figure className="stay-media">
-          <img
-            src="/images/lodge-interior.webp"
-            alt="Иллюстративный интерьер деревянного дома с камином"
+        <figure className="stay-media" key={overviewPhoto.id}>
+          <Photo
+            base={overviewPhoto.base}
+            avifSrcSet={overviewPhoto.avifSrcSet}
+            webpSrcSet={overviewPhoto.webpSrcSet}
+            sizes="(max-width: 700px) 94vw, 52vw"
+            alt={overviewPhoto.alt}
             loading="lazy"
+            style={{ objectPosition: overviewPhoto.objectPosition }}
           />
-          <figcaption>Иллюстративная фотография</figcaption>
         </figure>
 
         <div className="stay-selector">
@@ -348,15 +378,53 @@ export function StaySection({ onBook }) {
             </div>
             <div className="stay-detail__booking">
               <div>
-                <span>Ориентировочная стоимость</span>
-                <strong>{price} <small>{priceUnit}</small></strong>
+                <span>{activeStay === "cottage" ? "Коттедж целиком" : "Три типа номеров"}</span>
+                <strong>
+                  {formatRubles(bookingStay.pricePerNight)}
+                  <small>{activeStay === "cottage" ? "за коттедж / сутки" : "за номер / сутки"}</small>
+                </strong>
               </div>
-              <button className="pill-button" type="button" onClick={() => onBook?.(stay.id)}>
+              <button
+                className="pill-button"
+                type="button"
+                onClick={() => onBook?.(stay.id, activeStay === "hotel-room" ? "double" : null)}
+              >
                 <CalendarBlank size={17} weight="regular" /> Выбрать даты
               </button>
             </div>
           </article>
         </div>
+      </div>
+
+      <div className={`page-shell stay-options${activeStay === "cottage" ? " stay-options--cottage" : ""}`}>
+        {options.map((option) => (
+          <article className="stay-option" key={option.id}>
+            <div className="stay-option__copy">
+              <span className="stay-detail__status">{activeStay === "cottage" ? "Дом для одной группы" : "Тип номера"}</span>
+              <h3>{option.title}</h3>
+              <strong className="stay-option__stat">{option.stat}</strong>
+              <p>{option.description}</p>
+              <div className="stay-option__footer">
+                <span>{formatRubles(bookingStay.pricePerNight)} / сутки</span>
+                <button
+                  className="text-link"
+                  type="button"
+                  onClick={() => onBook?.(
+                    activeStay,
+                    activeStay === "hotel-room" ? option.id : null,
+                  )}
+                >
+                  Выбрать размещение <ArrowRight size={17} weight="regular" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <PhotoCarousel
+              photos={option.photos}
+              label={`Фотографии: ${option.title}`}
+              onOpen={(index, trigger) => onOpenPhotos?.(option.photos, index, option.title, trigger)}
+            />
+          </article>
+        ))}
       </div>
     </section>
   );
@@ -413,28 +481,24 @@ export function TransparencySection() {
   );
 }
 
-export function ContactSection({ onPlan }) {
+export function ContactSection({ onPlan, externalContentAllowed, onAllowExternalContent }) {
   return (
     <section className="contact-section page-shell" id="contact" aria-labelledby="contact-title">
       <div className="contact-card contact-card--light">
         <p className="section-label">Индивидуальная программа</p>
         <h2 id="contact-title">Обсудить поездку</h2>
-        <p>
-          Расскажите о составе группы и интересах — охоте, рыбалке, семейном или
-          коллективном отдыхе.
-        </p>
+        <p>Оставьте запрос на охоту, рыбалку, размещение или отдых с семьёй.</p>
         <button type="button" className="pill-button" onClick={onPlan}>
           Составить запрос <ArrowRight size={17} weight="regular" />
         </button>
       </div>
 
       <div className="contact-card contact-card--photo">
-        <img
-          src="/images/riverside-rest.webp"
-          alt="Иллюстративная сцена отдыха семьи на берегу Волги"
+        <Photo
+          base={sitePhotos.contact}
+          alt="Одноэтажный гостевой корпус вокруг зелёного двора"
           loading="lazy"
         />
-        <span className="contact-card__caption">Иллюстративное изображение</span>
         <div className="contact-card__photo-copy">
           <p className="section-label section-label--light">Подтверждённый контакт</p>
           <h2>Позвонить напрямую</h2>
@@ -458,13 +522,29 @@ export function ContactSection({ onPlan }) {
           </a>
         </div>
 
-        <div className="contact-map__frame">
-          <iframe
-            title="Охотхозяйство Великовское на Яндекс Картах"
-            src="https://yandex.ru/map-widget/v1/?ll=45.352273%2C56.112002&z=13&pt=45.352273%2C56.112002%2Cpm2rdm"
-            loading="lazy"
-            allowFullScreen
-          />
+        <div className="contact-map__frame" aria-live="polite">
+          {externalContentAllowed ? (
+            <iframe
+              title="Охотхозяйство Великовское на Яндекс Картах"
+              src="https://yandex.ru/map-widget/v1/?ll=45.352273%2C56.112002&z=13&pt=45.352273%2C56.112002%2Cpm2rdm"
+              loading="lazy"
+              allowFullScreen
+            />
+          ) : (
+            <div className="contact-map__consent">
+              <div>
+                <p className="section-label">Внешний сервис</p>
+                <h3>Загрузить Яндекс Карты</h3>
+                <p>
+                  Карта появится после вашего разрешения и может использовать cookie Яндекса.
+                  Подробнее — в <a href="/cookie-policy.html">политике cookie</a>.
+                </p>
+              </div>
+              <button type="button" className="pill-button" onClick={onAllowExternalContent}>
+                Загрузить карту <MapPin size={17} weight="regular" />
+              </button>
+            </div>
+          )}
         </div>
       </section>
     </section>

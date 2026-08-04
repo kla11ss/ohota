@@ -292,6 +292,29 @@ test("confirm closes inventory, routes to confirmed topic, and cancel releases i
   assert.equal(calls.find((call) => call.method === "sendMessage").body.message_thread_id, 30);
 });
 
+test("historical hunter-house Telegram actions remain compatible", async () => {
+  const repository = await pendingRepository({
+    stayId: "hunter-house",
+    unitCount: 1,
+    selectedUnitIds: ["hunter-house-1"],
+    capacity: 5,
+    nightlyRate: 0,
+    total: null,
+  });
+  const calls = [];
+
+  const confirmed = await processTelegramWebhook(
+    callbackUpdate("confirm", { updateId: 41 }),
+    WEBHOOK_SECRET,
+    ENVIRONMENT,
+    { repository, fetchImpl: telegramFetch(calls) },
+  );
+
+  assert.equal(confirmed.status, 200);
+  assert.equal((await repository.getRequest(REQUEST_ID)).status, "confirmed");
+  assert.deepEqual(repository.snapshot().allocations.map((item) => item.unitId), ["hunter-house-1"]);
+});
+
 test("reject archives a pending request without allocating inventory", async () => {
   const repository = await pendingRepository();
   const calls = [];

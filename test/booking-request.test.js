@@ -16,7 +16,7 @@ function validRoomPayload(overrides = {}) {
   return {
     requestKey: "11111111-1111-4111-8111-111111111111",
     stayId: "hotel-room",
-    quantity: 2,
+    roomQuantities: { double: 1, twin: 1, triple: 0 },
     checkIn: "2026-08-01",
     checkOut: "2026-08-04",
     adults: 3,
@@ -49,19 +49,22 @@ test("valid room booking is canonicalized and ignores a client-supplied price", 
   assert.equal(validation.request.capacity, 4);
   assert.equal(validation.request.total, 39_000);
   assert.equal(validation.request.stay.pricePerNight, 6_500);
-  assert.deepEqual(validation.request.selection, { quantity: 2 });
+  assert.deepEqual(validation.request.selection, {
+    roomQuantities: { double: 1, twin: 1, triple: 0 },
+  });
 });
 
-test("cottage and hunter-house selections use their canonical capacity", () => {
+test("cottage uses its canonical capacity and hunter houses are rejected", () => {
   const cottage = validateBookingRequest(validRoomPayload({
     stayId: "cottage",
+    roomQuantities: undefined,
     quantity: 1,
     adults: 12,
     children: 3,
   }), TODAY);
   const hunterHouses = validateBookingRequest(validRoomPayload({
     stayId: "hunter-house",
-    quantity: undefined,
+    roomQuantities: undefined,
     unitIds: ["hunter-house-1", "hunter-house-2"],
     adults: 10,
     children: 2,
@@ -70,20 +73,26 @@ test("cottage and hunter-house selections use their canonical capacity", () => {
   assert.equal(cottage.ok, true);
   assert.equal(cottage.request.capacity, 15);
   assert.equal(cottage.request.total, 135_000);
-  assert.equal(hunterHouses.ok, true);
-  assert.equal(hunterHouses.request.capacity, 12);
-  assert.equal(hunterHouses.request.total, null);
+  assert.equal(hunterHouses.ok, false);
 });
 
 test("selection and capacity validation rejects impossible bookings", () => {
-  assert.equal(validateBookingRequest(validRoomPayload({ quantity: 7 }), TODAY).ok, false);
+  assert.equal(validateBookingRequest(validRoomPayload({
+    roomQuantities: { double: 2, twin: 0, triple: 0 },
+  }), TODAY).ok, false);
+  assert.equal(validateBookingRequest(validRoomPayload({
+    roomQuantities: { double: 0, twin: 0, triple: 0 },
+  }), TODAY).ok, false);
+  assert.equal(validateBookingRequest(validRoomPayload({
+    roomQuantities: { double: 1, twin: 0, triple: 0, mystery: 1 },
+  }), TODAY).ok, false);
   assert.equal(validateBookingRequest(validRoomPayload({
     stayId: "hunter-house",
     unitIds: ["hunter-house-1", "hunter-house-1"],
     quantity: undefined,
   }), TODAY).ok, false);
   assert.equal(validateBookingRequest(validRoomPayload({
-    quantity: 1,
+    roomQuantities: { double: 1, twin: 0, triple: 0 },
     adults: 2,
     children: 1,
   }), TODAY).ok, false);

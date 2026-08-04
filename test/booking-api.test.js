@@ -16,7 +16,7 @@ function payload(overrides = {}) {
   return {
     requestKey: "91111111-1111-4111-8111-111111111111",
     stayId: "hotel-room",
-    quantity: 1,
+    roomQuantities: { double: 1, twin: 0, triple: 0 },
     checkIn: "2026-08-01",
     checkOut: "2026-08-04",
     adults: 2,

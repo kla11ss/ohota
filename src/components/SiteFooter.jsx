@@ -1,6 +1,6 @@
 import { ArrowUpRight, Phone } from "@phosphor-icons/react";
 
-export function SiteFooter() {
+export function SiteFooter({ children }) {
   return (
     <footer className="site-footer" id="site-footer">
       <div className="page-shell footer-top">
@@ -20,9 +20,14 @@ export function SiteFooter() {
         ВЕЛИКОВСКОЕ
       </div>
 
+      {children}
+
       <div className="page-shell footer-bottom">
         <p>Информация о сроках, ценах и доступности услуг подтверждается перед поездкой.</p>
-        <p>© {new Date().getFullYear()} Великовское</p>
+        <div className="footer-bottom__meta">
+          <a href="/cookie-policy.html">Политика cookie</a>
+          <p>© {new Date().getFullYear()} Великовское</p>
+        </div>
       </div>
     </footer>
   );

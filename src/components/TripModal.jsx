@@ -49,18 +49,27 @@ async function postJson(url, payload) {
   return result;
 }
 
-export function TripModal({ open, initialView = "trip", initialStayId = "hotel-room", onClose }) {
+export function TripModal({
+  initialRoomType = "double",
+  initialStayId = "hotel-room",
+  onClose,
+  onOpenPhotos,
+  open,
+  photoViewerOpen = false,
+  initialView = "trip",
+}) {
   const [view, setView] = useState(initialView);
   const [sent, setSent] = useState(false);
   const [sentKind, setSentKind] = useState("trip");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [bookingConfirmation, setBookingConfirmation] = useState(null);
   const modalRef = useRef(null);
   const tripTabRef = useRef(null);
   const stayTabRef = useRef(null);
   const successTitleRef = useRef(null);
   const initialFocusRef = view === "stay" ? stayTabRef : tripTabRef;
-  useFocusTrap(open, modalRef, onClose, initialFocusRef);
+  useFocusTrap(open && !photoViewerOpen, modalRef, onClose, initialFocusRef);
 
   useEffect(() => {
     if (open) {
@@ -69,12 +78,14 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
       setSentKind(initialView === "stay" ? "stay" : "trip");
       setIsSubmitting(false);
       setSubmitError("");
+      setBookingConfirmation(null);
       return;
     }
 
     setSent(false);
     setIsSubmitting(false);
     setSubmitError("");
+    setBookingConfirmation(null);
   }, [initialView, open]);
 
   useEffect(() => {
@@ -114,13 +125,14 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
     }
   };
 
-  const handleBookingSubmit = async (payload) => {
+  const handleBookingSubmit = async (payload, confirmation) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setSubmitError("");
 
     try {
       await postJson("/api/booking-request", payload);
+      setBookingConfirmation(confirmation);
       setSentKind("stay");
       setSent(true);
     } catch (error) {
@@ -154,6 +166,7 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
       <section
         className={`trip-modal ${view === "stay" ? "trip-modal--booking" : ""}`}
         ref={modalRef}
+        inert={photoViewerOpen || undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={dialogTitleId}
@@ -175,8 +188,15 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
             <p id="trip-modal-success-description">
               {sentKind === "stay"
                 ? "Менеджер проверит размещение на выбранные даты, уточнит итоговую стоимость и свяжется с вами по телефону."
-                : "Заявка отправлена ответственному менеджеру. Он свяжется с вами, чтобы согласовать сезон, даты, программу и размещение."}
+                : "Заявка поступила менеджеру. Он свяжется с вами по телефону, чтобы согласовать детали поездки."}
             </p>
+            {sentKind === "stay" && bookingConfirmation ? (
+              <div className="trip-success__selection">
+                <strong>{bookingConfirmation.title}</strong>
+                <span>{bookingConfirmation.selection}</span>
+                <span>{bookingConfirmation.dates}</span>
+              </div>
+            ) : null}
             <a className="pill-button pill-button--light" href="tel:+79200201516">
               <Phone size={17} weight="regular" /> +7 920 020-15-16
             </a>
@@ -203,8 +223,7 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
                 <p className="section-label section-label--light">Индивидуальная программа</p>
                 <h2 id="trip-modal-title">Расскажите о поездке</h2>
                 <p id="trip-modal-description">
-                  Состав программы подтверждается после проверки сезона, правил, команды,
-                  транспорта и размещения.
+                  Укажите интересы, примерные даты и состав группы — детали подтвердит менеджер.
                 </p>
               </div>
 
@@ -253,7 +272,7 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
                 />
 
                 <p className="form-note">
-                  Заявка поступит ответственному менеджеру в Telegram. Он уточнит детали по телефону.
+                  Заявка поступит менеджеру. Он свяжется с вами по телефону, чтобы уточнить детали.
                 </p>
                 {submitError ? <p className="form-error" role="alert">{submitError}</p> : null}
                 <div className="trip-form__actions">
@@ -276,6 +295,8 @@ export function TripModal({ open, initialView = "trip", initialStayId = "hotel-r
             >
               <BookingPage
                 initialStayId={initialStayId}
+                initialRoomType={initialRoomType}
+                onOpenPhotos={onOpenPhotos}
                 onSubmit={handleBookingSubmit}
                 isSubmitting={isSubmitting}
                 submitError={submitError}

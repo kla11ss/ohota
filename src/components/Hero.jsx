@@ -1,29 +1,30 @@
 import { ArrowDown, ArrowRight } from "@phosphor-icons/react";
 import { heroStories } from "../content.js";
+import { sitePhotos } from "../gallery.js";
 import { PlanCta } from "./PlanCta.jsx";
+import { Photo } from "./Photo.jsx";
 
 export function Hero({ onPlan, planAnchorRef, showPlanCta }) {
   return (
     <section className="hero" id="top" aria-labelledby="hero-title">
-      <img
+      <Photo
+        base={sitePhotos.heroDesktop}
+        mobileBase={sitePhotos.heroMobile}
         className="hero__background"
-        src="/images/hero-forest.webp"
-        alt="Человек идёт по туманному сосновому лесу"
+        alt="Живая природа и лесные маршруты хозяйства"
         fetchPriority="high"
       />
 
       <div className="hero__copy">
         <p className="hero__location">Нижегородское Заволжье</p>
         <p>
-          «Великовское» — индивидуально согласуемые сценарии охоты, рыбалки, размещения и
-          природного отдыха на левом берегу Волги.
+          «Великовское» — охота, рыбалка, размещение и природный отдых на левом берегу
+          Волги по индивидуальной программе.
         </p>
         <div className="hero__cta-anchor" ref={planAnchorRef}>
           {showPlanCta ? <PlanCta onClick={onPlan} /> : null}
         </div>
       </div>
-
-      <span className="hero__image-note">Иллюстративное изображение</span>
 
       <div className="hero__stories" aria-label="Основные направления">
         <div className="hero__stories-intro">
@@ -33,7 +34,12 @@ export function Hero({ onPlan, planAnchorRef, showPlanCta }) {
         <div className="hero__stories-grid">
           {heroStories.map((story) => (
             <a className="story-card" href={story.href} key={story.label}>
-              <img src={story.image} alt="" />
+              <Photo
+                base={story.image}
+                pictureClassName="story-card__picture"
+                alt=""
+                style={{ objectPosition: story.objectPosition }}
+              />
               <span className="story-card__label">
                 <strong>{story.label}</strong>
                 <small>{story.meta}</small>

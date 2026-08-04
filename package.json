@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "test": "node --test",
     "setup:database": "node --env-file=.env scripts/provision-neon.mjs",
+    "migrate:database": "node --env-file=.env scripts/migrate-neon.mjs",
     "setup:telegram": "node --env-file=.env scripts/setup-telegram-webhook.mjs"
   },
   "dependencies": {

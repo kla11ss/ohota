@@ -20,7 +20,7 @@ begin
   end if;
 
   if to_regprocedure('public.booking_availability(date,date)') is null
-     or to_regprocedure('public.check_booking_availability(text,smallint,text[],date,date)') is null
+     or to_regprocedure('public.check_booking_availability(text,smallint,text[],jsonb,date,date)') is null
      or to_regprocedure('public.confirm_booking_request(uuid,bigint)') is null
      or to_regprocedure('public.transition_booking_request(uuid,text,bigint)') is null
      or to_regprocedure('public.claim_telegram_update(bigint)') is null
@@ -120,6 +120,7 @@ grant select (
   stay_id,
   unit_count,
   selected_unit_ids,
+  room_quantities,
   check_in,
   check_out,
   nights,
@@ -149,6 +150,7 @@ grant insert (
   stay_id,
   unit_count,
   selected_unit_ids,
+  room_quantities,
   check_in,
   check_out,
   adults,
@@ -180,7 +182,7 @@ grant select (
 -- The runtime never writes inventory directly. These SECURITY DEFINER
 -- functions retain their migration owner and enforce allocation invariants.
 revoke execute on function public.booking_availability(date, date) from public;
-revoke execute on function public.check_booking_availability(text, smallint, text[], date, date) from public;
+revoke execute on function public.check_booking_availability(text, smallint, text[], jsonb, date, date) from public;
 revoke execute on function public.confirm_booking_request(uuid, bigint) from public;
 revoke execute on function public.transition_booking_request(uuid, text, bigint) from public;
 revoke execute on function public.claim_telegram_update(bigint) from public;
@@ -195,7 +197,7 @@ revoke execute on function public.release_trip_message_routing(bigint, bigint, u
 revoke execute on function public._assert_booking_allocation_state(uuid) from public;
 
 grant execute on function public.booking_availability(date, date) to booking_app;
-grant execute on function public.check_booking_availability(text, smallint, text[], date, date) to booking_app;
+grant execute on function public.check_booking_availability(text, smallint, text[], jsonb, date, date) to booking_app;
 grant execute on function public.confirm_booking_request(uuid, bigint) to booking_app;
 grant execute on function public.transition_booking_request(uuid, text, bigint) to booking_app;
 grant execute on function public.claim_telegram_update(bigint) to booking_app;
@@ -357,7 +359,7 @@ begin
 
   foreach runtime_function in array array[
     'public.booking_availability(date,date)'::regprocedure,
-    'public.check_booking_availability(text,smallint,text[],date,date)'::regprocedure,
+    'public.check_booking_availability(text,smallint,text[],jsonb,date,date)'::regprocedure,
     'public.confirm_booking_request(uuid,bigint)'::regprocedure,
     'public.transition_booking_request(uuid,text,bigint)'::regprocedure,
     'public.claim_telegram_update(bigint)'::regprocedure,

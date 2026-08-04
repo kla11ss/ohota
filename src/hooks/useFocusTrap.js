@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const focusableSelector = [
   "a[href]",
@@ -9,20 +9,20 @@ const focusableSelector = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
-export function useFocusTrap(active, containerRef, onEscape, initialFocusRef) {
+export function useFocusTrap(active, containerRef, onEscape, initialFocusRef, returnFocusRef) {
   const previousFocusRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return undefined;
 
-    previousFocusRef.current = document.activeElement;
+    previousFocusRef.current = returnFocusRef?.current ?? document.activeElement;
 
     return () => {
       const previousFocus = previousFocusRef.current;
       previousFocusRef.current = null;
       window.requestAnimationFrame(() => previousFocus?.focus?.());
     };
-  }, [active]);
+  }, [active, returnFocusRef]);
 
   useEffect(() => {
     const container = containerRef.current;
