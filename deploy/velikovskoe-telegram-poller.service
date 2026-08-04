@@ -1,0 +1,23 @@
+[Unit]
+Description=Velikovskoe Telegram callback poller
+After=network-online.target postgresql.service velikovskoe.service
+Wants=network-online.target
+Requires=velikovskoe.service
+
+[Service]
+Type=simple
+User=velikovskoe
+Group=velikovskoe
+WorkingDirectory=/opt/velikovskoe/current
+EnvironmentFile=/etc/velikovskoe/velikovskoe.env
+ExecStart=/usr/bin/node server/telegram-poller.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=40
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

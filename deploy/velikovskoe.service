@@ -1,0 +1,23 @@
+[Unit]
+Description=Velikovskoe website and booking API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=velikovskoe
+Group=velikovskoe
+WorkingDirectory=/opt/velikovskoe/current
+EnvironmentFile=/etc/velikovskoe/velikovskoe.env
+ExecStart=/usr/bin/node server/vps-server.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/velikovskoe
+
+[Install]
+WantedBy=multi-user.target

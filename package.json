@@ -11,7 +11,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "start:vps": "node server/vps-server.js",
+    "start:telegram-poller": "node server/telegram-poller.js",
     "test": "node --test",
+    "test:telegram-delivery": "node --env-file=.env scripts/smoke-test-telegram.mjs",
+    "export:booking-history": "node --env-file=.env scripts/export-booking-history.mjs",
     "setup:database": "node --env-file=.env scripts/provision-neon.mjs",
     "migrate:database": "node --env-file=.env scripts/migrate-neon.mjs",
     "setup:telegram": "node --env-file=.env scripts/setup-telegram-webhook.mjs"
