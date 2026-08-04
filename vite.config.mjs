@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { sites } from "./build/sites-vite-plugin.js";
 import {
   processAvailabilityCheck,
   processAvailabilityRequest,
@@ -123,13 +124,24 @@ function bookingAvailabilityApi(environment, repository) {
 
 export default defineConfig(async ({ command, mode }) => {
   const environment = loadEnv(mode, process.cwd(), "");
-  // When local Telegram delivery is configured, the callback is handled by the
-  // published webhook. Persist the request in the same Neon database so the
-  // Telegram button can resolve it. Keep the in-memory fallback for offline UI
-  // development where DATABASE_URL is intentionally absent.
+  // Persist local requests in the configured PostgreSQL database so Telegram
+  // management actions can resolve them. Keep the in-memory fallback for
+  // offline UI development where DATABASE_URL is intentionally absent.
   const bookingRepository = command === "serve" && environment.DATABASE_URL
     ? await getBookingRepository(environment)
     : createMemoryBookingRepository();
+  const deploymentPlugins = [];
+  if (command === "build") {
+    const { cloudflare } = await import("@cloudflare/vite-plugin");
+    deploymentPlugins.push(sites(), cloudflare());
+  }
+  const localApiPlugins = command === "serve"
+    ? [
+        tripRequestApi(environment),
+        bookingRequestApi(environment, bookingRepository),
+        bookingAvailabilityApi(environment, bookingRepository),
+      ]
+    : [];
 
   return {
     optimizeDeps: {
@@ -144,9 +156,8 @@ export default defineConfig(async ({ command, mode }) => {
     },
     plugins: [
       react(),
-      tripRequestApi(environment),
-      bookingRequestApi(environment, bookingRepository),
-      bookingAvailabilityApi(environment, bookingRepository),
+      ...localApiPlugins,
+      ...deploymentPlugins,
     ],
   };
 });

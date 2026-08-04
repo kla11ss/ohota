@@ -2,6 +2,7 @@ node_modules/
 dist/
 tmp/
 .netlify/
+.wrangler/
 qa-artifacts/
 .env
 .env.*

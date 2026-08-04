@@ -230,6 +230,34 @@ test("rate-limit HMAC rotates daily while carrying adjacent generations", () => 
   assert.equal(firstHashes.some((hash) => hash.includes("2001:db8::1")), false);
 });
 
+test("rate limiting trusts a Sites visitor address only with the shared proxy secret", () => {
+  const environment = {
+    ...ENVIRONMENT,
+    SITES_PROXY_SECRET: "p".repeat(48),
+  };
+  const timestamp = Date.UTC(2026, 7, 4, 12);
+  const direct = clientRateLimitHashes({
+    headers: { "x-forwarded-for": "203.0.113.90" },
+  }, environment, timestamp);
+  const trustedProxy = clientRateLimitHashes({
+    headers: {
+      "x-forwarded-for": "198.51.100.10",
+      "x-velikovskoe-client-ip": "203.0.113.90",
+      "x-velikovskoe-proxy-secret": environment.SITES_PROXY_SECRET,
+    },
+  }, environment, timestamp);
+  const spoofedProxy = clientRateLimitHashes({
+    headers: {
+      "x-forwarded-for": "198.51.100.10",
+      "x-velikovskoe-client-ip": "203.0.113.90",
+      "x-velikovskoe-proxy-secret": "wrong-secret",
+    },
+  }, environment, timestamp);
+
+  assert.deepEqual(trustedProxy, direct);
+  assert.notDeepEqual(spoofedProxy, direct);
+});
+
 test("rotating HMAC generations cannot bypass the window at midnight", async () => {
   const request = { headers: { "x-forwarded-for": "203.0.113.50" } };
   let timestamp = Date.UTC(2026, 6, 21, 23, 59, 59, 999);

@@ -1,8 +1,9 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const MAX_REQUEST_BODY_SIZE = 12 * 1024;
 const RATE_LIMIT_ROTATION_MS = 24 * 60 * 60 * 1_000;
 const RATE_LIMIT_SECRET_PATTERN = /^[A-Za-z0-9_-]{32,256}$/;
+const PROXY_CLIENT_ADDRESS_PATTERN = /^[0-9a-f:.]{2,64}$/i;
 
 export function getHeader(request, name) {
   if (typeof request?.headers?.get === "function") return request.headers.get(name);
@@ -62,7 +63,28 @@ export function requestMethodNotAllowed(response, allowed) {
   sendJson(response, 405, { error: "Method not allowed" }, { Allow: allowed.join(", ") });
 }
 
-function clientAddress(request) {
+function safeEqual(left, right) {
+  const leftBuffer = Buffer.from(String(left ?? ""));
+  const rightBuffer = Buffer.from(String(right ?? ""));
+  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+function clientAddress(request, environment) {
+  const proxySecret = typeof environment.SITES_PROXY_SECRET === "string"
+    ? environment.SITES_PROXY_SECRET.trim()
+    : "";
+  const suppliedProxySecret = getHeader(request, "x-velikovskoe-proxy-secret");
+  const suppliedClientAddress = getHeader(request, "x-velikovskoe-client-ip");
+  if (
+    RATE_LIMIT_SECRET_PATTERN.test(proxySecret)
+    && !proxySecret.toLowerCase().startsWith("replace-with-")
+    && safeEqual(suppliedProxySecret, proxySecret)
+    && typeof suppliedClientAddress === "string"
+    && PROXY_CLIENT_ADDRESS_PATTERN.test(suppliedClientAddress.trim())
+  ) {
+    return suppliedClientAddress.trim();
+  }
+
   const forwarded = getHeader(request, "x-forwarded-for");
   if (typeof forwarded === "string" && forwarded.trim()) return forwarded.split(",")[0].trim();
   const realIp = getHeader(request, "x-real-ip");
@@ -84,7 +106,7 @@ export function clientRateLimitHashes(
   ) {
     throw new Error("BOOKING_RATE_LIMIT_NOT_CONFIGURED");
   }
-  const address = clientAddress(request).trim().toLowerCase();
+  const address = clientAddress(request, environment).trim().toLowerCase();
   const currentBucket = Math.floor(timestamp / RATE_LIMIT_ROTATION_MS);
 
   // The adjacent generations close both arrival orders at a day boundary:
