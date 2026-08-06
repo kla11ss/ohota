@@ -16,9 +16,9 @@
     "test": "node --test",
     "test:telegram-delivery": "node --env-file=.env scripts/smoke-test-telegram.mjs",
     "export:booking-history": "node --env-file=.env scripts/export-booking-history.mjs",
-    "setup:database": "node --env-file=.env scripts/provision-neon.mjs",
-    "migrate:database": "node --env-file=.env scripts/migrate-neon.mjs",
-    "setup:telegram": "node --env-file=.env scripts/setup-telegram-webhook.mjs"
+    "legacy:setup:database": "node --env-file=.env scripts/provision-neon.mjs",
+    "legacy:migrate:database": "node --env-file=.env scripts/migrate-neon.mjs",
+    "legacy:setup:telegram": "node --env-file=.env scripts/setup-telegram-webhook.mjs"
   },
   "dependencies": {
     "@fontsource/lora": "5.2.8",
@@ -28,7 +28,7 @@
     "postgres": "3.4.9",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "vite": "6.4.2"
+    "vite": "6.4.3"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",

@@ -13,6 +13,7 @@ import {
 import { processTripRequest } from "./server/trip-request.js";
 
 const maxRequestBodySize = 12 * 1024;
+export const localDevHost = "127.0.0.1";
 
 function jsonResponse(response, status, body) {
   response.writeHead(status, {
@@ -148,7 +149,7 @@ export default defineConfig(async ({ command, mode }) => {
       include: ["react", "react-dom/client"],
     },
     server: {
-      host: "0.0.0.0",
+      host: localDevHost,
       allowedHosts: ["terminal.local"],
       warmup: {
         clientFiles: ["./src/main.jsx"],

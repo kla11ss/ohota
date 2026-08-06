@@ -9,7 +9,7 @@ test("existing Neon database has a dedicated typed-room migration command", asyn
   ]);
 
   assert.equal(
-    packageJson.scripts["migrate:database"],
+    packageJson.scripts["legacy:migrate:database"],
     "node --env-file=.env scripts/migrate-neon.mjs",
   );
   assert.match(script, /NEON_OWNER_DATABASE_URL/);
