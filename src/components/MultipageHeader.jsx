@@ -9,7 +9,7 @@ const multipageNavItems = [
   { label: "Рыбалка и природа", href: "/nature" },
   { label: "Размещение", href: "/stay" },
   { label: "Галерея", href: "/gallery" },
-  { label: "Контакты", href: "/contacts" },
+  { label: "Контакты", href: "/#contact" },
 ];
 
 function normalizePath(pathname) {

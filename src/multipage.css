@@ -363,6 +363,10 @@
   .home-contact-preview .contact-map__frame {
     height: 260px;
   }
+
+  .home-contact-preview .contact-section {
+    scroll-margin-top: 88px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

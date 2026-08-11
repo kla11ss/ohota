@@ -37,10 +37,6 @@ export const routeMeta = {
     title: "Галерея — Великовское",
     description: "Настоящие фотографии природы, воды и животных Великовского.",
   },
-  "/contacts": {
-    title: "Контакты — Великовское",
-    description: "Телефон, карта и маршрут до охотхозяйства «Великовское».",
-  },
 };
 
 export function HomePage({
@@ -166,37 +162,6 @@ export function GalleryPage({
         showPlanCta={showPlanCta}
       />
       <GallerySection onOpen={onOpenGallery} onOpenAll={onOpenGalleryGrid} />
-    </>
-  );
-}
-
-export function ContactsPage({
-  menuOpen,
-  onPlan,
-  planAnchorRef,
-  showPlanCta,
-  externalContentAllowed,
-  onAllowExternalContent,
-}) {
-  return (
-    <>
-      <DirectionHero
-        image={sitePhotos.contact}
-        imageAlt="Гостевой корпус охотхозяйства Великовское"
-        label="Контакты"
-        title="Связаться и построить маршрут"
-        text="Позвоните напрямую, отправьте запрос на поездку или откройте хозяйство на карте."
-        targetId="contact"
-        menuOpen={menuOpen}
-        onPlan={onPlan}
-        planAnchorRef={planAnchorRef}
-        showPlanCta={showPlanCta}
-      />
-      <ContactSection
-        onPlan={onPlan}
-        externalContentAllowed={externalContentAllowed}
-        onAllowExternalContent={onAllowExternalContent}
-      />
     </>
   );
 }

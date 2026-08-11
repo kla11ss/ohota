@@ -8,7 +8,6 @@ import { SiteFooter } from "./components/SiteFooter.jsx";
 import { TripModal } from "./components/TripModal.jsx";
 import { readCookieConsent, writeCookieConsent } from "./cookies.js";
 import {
-  ContactsPage,
   GalleryPage,
   HomeFaq,
   HomePage,
@@ -29,7 +28,9 @@ function readPathname() {
 }
 
 export function MultipageApp() {
-  const pathname = readPathname();
+  const requestedPathname = readPathname();
+  const isLegacyContactsPath = requestedPathname === "/contacts";
+  const pathname = isLegacyContactsPath ? "/" : requestedPathname;
   const isHome = pathname === "/";
   const [menuOpen, setMenuOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -50,6 +51,12 @@ export function MultipageApp() {
   const galleryReturnFocusRef = useRef(null);
   const galleryReturnFocusIdRef = useRef(null);
   const photoReturnFocusRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!isLegacyContactsPath) return;
+
+    window.history.replaceState(window.history.state, "", "/#contact");
+  }, [isLegacyContactsPath]);
 
   useEffect(() => {
     const meta = routeMeta[pathname] ?? {
@@ -96,7 +103,7 @@ export function MultipageApp() {
       } catch {
         // Keep the literal hash for malformed percent-encoding.
       }
-      document.getElementById(targetId)?.scrollIntoView();
+      document.getElementById(targetId)?.scrollIntoView({ behavior: "instant", block: "start" });
     };
 
     const startsAtSectionHash = window.location.hash !== "" && window.location.hash !== "#top";
@@ -229,14 +236,6 @@ export function MultipageApp() {
         {...sharedPageProps}
         onOpenGallery={openGallery}
         onOpenGalleryGrid={openGalleryGrid}
-      />
-    );
-  } else if (pathname === "/contacts") {
-    page = (
-      <ContactsPage
-        {...sharedPageProps}
-        externalContentAllowed={cookieConsent === "all"}
-        onAllowExternalContent={() => updateCookieConsent("all")}
       />
     );
   } else {
