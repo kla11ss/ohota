@@ -72,7 +72,7 @@ function DirectionHero(props) {
   return <PageHero {...props} />;
 }
 
-export function HuntingPage({ onPlan, planAnchorRef, showPlanCta }) {
+export function HuntingPage({ menuOpen, onPlan, planAnchorRef, showPlanCta }) {
   return (
     <>
       <DirectionHero
@@ -82,6 +82,7 @@ export function HuntingPage({ onPlan, planAnchorRef, showPlanCta }) {
         title="Охота в Великовском"
         text="Вольерная охота и охота в угодьях с условиями, ценами и организацией поездки в одном разделе."
         targetId="hunting"
+        menuOpen={menuOpen}
         onPlan={onPlan}
         planAnchorRef={planAnchorRef}
         showPlanCta={showPlanCta}
@@ -92,7 +93,7 @@ export function HuntingPage({ onPlan, planAnchorRef, showPlanCta }) {
   );
 }
 
-export function NaturePage({ onPlan, planAnchorRef, showPlanCta }) {
+export function NaturePage({ menuOpen, onPlan, planAnchorRef, showPlanCta }) {
   return (
     <>
       <DirectionHero
@@ -103,18 +104,19 @@ export function NaturePage({ onPlan, planAnchorRef, showPlanCta }) {
         title="Вода, лес и экскурсия по вольерам"
         text="Рыбалка, природный отдых и экскурсия по вольерам для самостоятельной поездки или общей программы группы."
         targetId="nature"
+        menuOpen={menuOpen}
         onPlan={onPlan}
         planAnchorRef={planAnchorRef}
         showPlanCta={showPlanCta}
       />
       <NatureSection />
       <TerritorySection />
-      <JourneySection onPlan={onPlan} />
     </>
   );
 }
 
 export function StayPage({
+  menuOpen,
   onPlan,
   onBook,
   onOpenPhotos,
@@ -130,17 +132,18 @@ export function StayPage({
         title="Номера и коттедж"
         text="Пять номеров трёх типов или отдельный коттедж — с фотографиями, ценами и запросом доступных дат."
         targetId="stay"
+        menuOpen={menuOpen}
         onPlan={onPlan}
         planAnchorRef={planAnchorRef}
         showPlanCta={showPlanCta}
       />
       <StaySection onBook={onBook} onOpenPhotos={onOpenPhotos} />
-      <JourneySection onPlan={onPlan} />
     </>
   );
 }
 
 export function GalleryPage({
+  menuOpen,
   onPlan,
   onOpenGallery,
   onOpenGalleryGrid,
@@ -157,6 +160,7 @@ export function GalleryPage({
         title="Природа Великовского"
         text="Живые фотографии леса, воды, открытых угодий и животных без постановки и посторонних изображений."
         targetId="gallery"
+        menuOpen={menuOpen}
         onPlan={onPlan}
         planAnchorRef={planAnchorRef}
         showPlanCta={showPlanCta}
@@ -167,6 +171,7 @@ export function GalleryPage({
 }
 
 export function ContactsPage({
+  menuOpen,
   onPlan,
   planAnchorRef,
   showPlanCta,
@@ -182,6 +187,7 @@ export function ContactsPage({
         title="Связаться и построить маршрут"
         text="Позвоните напрямую, отправьте запрос на поездку или откройте хозяйство на карте."
         targetId="contact"
+        menuOpen={menuOpen}
         onPlan={onPlan}
         planAnchorRef={planAnchorRef}
         showPlanCta={showPlanCta}
@@ -195,7 +201,7 @@ export function ContactsPage({
   );
 }
 
-export function NotFoundPage({ onPlan, planAnchorRef, showPlanCta }) {
+export function NotFoundPage({ menuOpen, onPlan, planAnchorRef, showPlanCta }) {
   return (
     <PageHero
       image={sitePhotos.heroDesktop}
@@ -205,6 +211,7 @@ export function NotFoundPage({ onPlan, planAnchorRef, showPlanCta }) {
       title="Вернуться в Великовское"
       text="Такой страницы нет. На главной можно выбрать охоту, рыбалку и природу или размещение."
       targetId="site-footer"
+      menuOpen={menuOpen}
       onPlan={onPlan}
       planAnchorRef={planAnchorRef}
       showPlanCta={showPlanCta}

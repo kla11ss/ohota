@@ -196,6 +196,7 @@ export function MultipageApp() {
   }, []);
 
   const sharedPageProps = {
+    menuOpen,
     onPlan: openPlan,
     planAnchorRef,
     showPlanCta: !floatingPlanCta,
