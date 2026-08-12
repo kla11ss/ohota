@@ -71,7 +71,6 @@
 
 .page-hero__content {
   position: relative;
-  z-index: 1;
   display: flex;
   min-height: min(760px, 88svh);
   flex-direction: column;
@@ -110,7 +109,7 @@
   position: fixed;
   top: 20px;
   left: var(--gutter);
-  z-index: 205;
+  z-index: 240;
   min-height: 36px;
   padding: 0 15px 0 13px;
   border-radius: var(--radius-pill);
